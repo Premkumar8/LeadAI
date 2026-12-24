@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { api } from "@/lib/api";
 import { LogIn, ShieldCheck } from "lucide-react";
 
@@ -131,13 +130,6 @@ export default function LoginPage() {
           </svg>
           <span>Continue with Google</span>
         </button>
-
-        <div className="mt-6 text-center text-xs text-slate-400">
-          Need an account?{" "}
-          <Link href="/register" className="text-amber-400 hover:underline font-semibold">
-            Create account
-          </Link>
-        </div>
 
         <div className="mt-8 border-t border-slate-900 pt-4 flex items-center justify-center gap-1.5 text-[10px] text-slate-500 font-medium">
           <ShieldCheck size={12} className="text-amber-400" />

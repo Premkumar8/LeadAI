@@ -1,3 +1,7 @@
+import os
+# Tests need public registration to create their own user; production keeps it off.
+os.environ.setdefault("ALLOW_PUBLIC_REGISTRATION", "true")
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -7,10 +11,15 @@ from app.core.database import Base, get_db
 from main import app
 
 # Create test engine and sessionmaker
-SQLALCHEMY_DATABASE_URL = "sqlite:///./test.db"
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
+from app.core.config import settings
+
+# Tests run against Postgres (the same engine production uses), so UUID and
+# pgvector behaviour match. Override with TEST_DATABASE_URL if needed.
+SQLALCHEMY_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql://postgres:postgres@localhost:5432/avanta",
 )
+engine = create_engine(SQLALCHEMY_DATABASE_URL)
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 @pytest.fixture(scope="module")

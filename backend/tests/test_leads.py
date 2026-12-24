@@ -1,6 +1,11 @@
 from fastapi import status
 
 def test_company_and_lead_crud(client):
+    # Create the user this module needs (database is reset between modules)
+    client.post(
+        "/api/v1/auth/register",
+        json={"name": "Test User", "email": "test@example.com", "password": "testpassword123"},
+    )
     # Log in to get auth token
     login_response = client.post(
         "/api/v1/auth/login",

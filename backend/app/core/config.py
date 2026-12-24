@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     # Security
     SECRET_KEY: str = "SUPER_SECRET_TOKEN_KEY_CHANGE_IN_PRODUCTION_SWAMY JEWELLERY_12345"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
+    ALLOW_PUBLIC_REGISTRATION: bool = False  # staff accounts are created by an admin
     
     # Database
     POSTGRES_SERVER: str = "localhost"

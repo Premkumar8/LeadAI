@@ -135,11 +135,11 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     return <>{children}</>;
   }
 
-  const menuItems = [
+  const menuItems: { name: string; href: string; icon: typeof LayoutDashboard; highlight?: boolean }[] = [
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { name: "Campaigns", href: "/pipeline", icon: KanbanSquare },
-    { name: "Sales", href: "/contacts", icon: ShoppingBag },
-    { name: "Customer", href: "/execution", icon: UserRound },
+    { name: "Customers", href: "/contacts", icon: ShoppingBag },
+    { name: "Telecalling", href: "/execution", icon: UserRound },
     // { name: "Meetings AI", href: "/meetings", icon: Video },
     { name: "Action Tasks", href: "/tasks", icon: CheckSquare },
     // { name: "AI Sales Assistant", href: "/assistant", icon: Bot, highlight: true },

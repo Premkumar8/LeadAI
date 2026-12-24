@@ -67,6 +67,9 @@ def delete_sale(id: UUID, db: Session = Depends(get_db), current_user = Depends(
     latest = db.query(Sale).filter(Sale.contact_id == contact.id).order_by(Sale.sale_date.desc()).first()
     if latest and latest.jewellery_item:
         contact.jewellery_item = latest.jewellery_item
-        db.commit()
+    if latest is None and contact.status == "Completed":
+        # No purchases left, so the customer is no longer Completed
+        contact.status = "Contacted"
+    db.commit()
     db.refresh(contact)
     return {"sale": sale_snapshot, "contact": contact}

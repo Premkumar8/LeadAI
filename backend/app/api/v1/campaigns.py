@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
-from app.api.v1.auth import get_current_user
+from app.api.v1.auth import get_current_user, require_admin
 from app.models.crm import User, Campaign
 from app.schemas.crm import CampaignCreate, CampaignUpdate, CampaignResponse
 
@@ -15,7 +15,11 @@ def get_campaigns(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ) -> Any:
-    return db.query(Campaign).options(joinedload(Campaign.contacts)).all()
+    campaigns = db.query(Campaign).options(joinedload(Campaign.contacts)).all()
+    for c in campaigns:
+        # Calculated from the real customers, not a stored counter that can drift.
+        c.leads_generated = len(c.contacts)
+    return campaigns
 
 
 @router.post("/", response_model=CampaignResponse)
@@ -59,7 +63,7 @@ def delete_campaign(
     *,
     db: Session = Depends(get_db),
     id: uuid.UUID,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(require_admin)
 ) -> Any:
     campaign = db.query(Campaign).filter(Campaign.id == id).first()
     if not campaign:
