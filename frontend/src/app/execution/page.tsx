@@ -1,11 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Play, PhoneCall, CheckCircle2, Clock, Filter, Loader2, MessageSquareText, Search, MessageCircle, UserPlus, FileSpreadsheet } from "lucide-react";
+import { Play, PhoneCall, CheckCircle2, Clock, Filter, Loader2, Search, MessageCircle, UserPlus, FileSpreadsheet } from "lucide-react";
 import { api } from "@/lib/api";
 import AddCustomerModal from "@/components/customers/AddCustomerModal";
 import ImportCustomersModal from "@/components/customers/ImportCustomersModal";
-import { maskPhone, maskEmail } from "@/lib/mask";
 
 const PREDEFINED_REMARKS = [
   "Will visit",
@@ -160,7 +159,7 @@ export default function CampaignExecutionPage() {
             <div className="w-10 h-10 bg-amber-500/20 rounded-xl flex items-center justify-center border border-amber-500/30">
               <Play className="text-amber-400 fill-amber-400" size={20} />
             </div>
-            Customer
+            Telecalling
           </h1>
           <p className="text-slate-400 mt-2 text-sm">Rapid-fire telecalling, tracking and remarks updates.</p>
         </div>
@@ -307,10 +306,10 @@ export default function CampaignExecutionPage() {
                   </div>
                 ) : (
                   <div className="overflow-x-auto max-h-[600px] overflow-y-auto overflow-style-none custom-scrollbar">
-                    <table className="w-full text-left text-sm text-slate-300 relative">
+                    <table className="w-full text-left text-[13px] text-slate-300 relative">
                       <thead className="bg-slate-950/95 backdrop-blur-sm text-xs uppercase text-slate-400 border-b border-slate-800 sticky top-0 z-10 shadow-md">
                         <tr>
-                          <th className="px-6 py-5 font-bold w-16 text-center">
+                          <th className="px-2 py-3 font-bold w-12 text-center">
   <input 
     type="checkbox" 
     checked={paginatedContacts.length > 0 && selectedContacts.size === paginatedContacts.length}
@@ -318,12 +317,11 @@ export default function CampaignExecutionPage() {
     className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-amber-500 cursor-pointer"
   />
 </th>
-                          <th className="px-6 py-5 font-bold">Customer Details</th>
-                          <th className="px-6 py-5 font-bold">Contact Info</th>
-                          <th className="px-6 py-5 font-bold">Status</th>
-                          <th className="px-6 py-5 font-bold w-48">Remarks</th>
-                          <th className="px-6 py-5 font-bold w-64">Feedback</th>
-                          <th className="px-6 py-5 font-bold text-right">Quick Actions</th>
+                          <th className="px-2 py-3 font-bold">Customer</th>
+                          <th className="px-2 py-3 font-bold">Phone & Area</th>
+                          <th className="px-2 py-3 font-bold whitespace-nowrap">Status</th>
+                          <th className="px-3 py-3 font-bold w-80">Remark & feedback</th>
+                          <th className="px-2 py-3 font-bold text-right whitespace-nowrap">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/50">
@@ -333,7 +331,7 @@ export default function CampaignExecutionPage() {
                           
                           return (
                             <tr key={contact.id} className="hover:bg-slate-800/40 transition-colors group">
-                              <td className="px-6 py-4 text-center font-bold text-slate-600 group-hover:text-amber-500 transition-colors">
+                              <td className="px-2 py-2 text-center font-bold text-slate-600 group-hover:text-amber-500 transition-colors">
                                 <input 
                                   type="checkbox" 
                                   checked={selectedContacts.has(contact.id)}
@@ -341,21 +339,21 @@ export default function CampaignExecutionPage() {
                                   className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-amber-500 cursor-pointer"
                                 />
                               </td>
-                              <td className="px-6 py-4">
+                              <td className="px-3 py-2">
                                 <div className="flex items-center gap-3">
-                                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg ${avatarColor}`}>
+                                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center text-white font-bold text-sm shadow ${avatarColor}`}>
                                     {initial}
                                   </div>
                                   <div>
-                                    <p className="font-bold text-slate-200 text-base">{contact.full_name}</p>
-                                    <p className="text-xs text-slate-500 mt-0.5">{maskEmail(contact.email)}</p>
+                                    <p className="font-bold text-slate-200 text-sm">{contact.full_name}</p>
+                                    <p className="text-[11px] text-slate-500 truncate max-w-[180px]" title={contact.email || ""}>{contact.email || "No email"}</p>
                                   </div>
                                 </div>
                               </td>
-                              <td className="px-6 py-4">
+                              <td className="px-3 py-2">
                                 <div className="flex items-center gap-3">
                                   <p className="text-slate-300 font-medium">
-                                    {maskPhone(contact.phone)}
+                                    {contact.phone || "No phone"}
                                   </p>
                                   <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                                     {contact.phone && (
@@ -370,20 +368,20 @@ export default function CampaignExecutionPage() {
                                     )}
                                   </div>
                                 </div>
-                                <p className="text-xs text-slate-500 mt-1.5 flex items-center gap-1">
+                                <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
                                   {contact.area || "No area"}
                                 </p>
                               </td>
-                              <td className="px-6 py-4">
+                              <td className="px-3 py-2">
                                 {getStatusBadge(contact.status || "Waiting")}
                               </td>
-                              <td className="px-6 py-4">
-                                <div className="flex items-center gap-2">
-                                  <MessageSquareText size={14} className="text-slate-500" />
+                              <td className="px-3 py-2">
+                                <div className="flex flex-col gap-1.5 min-w-[260px]">
                                   <select
                                     value={contact.remarks || ""}
                                     onChange={(e) => updateRemark(contact.id, e.target.value)}
-                                    className="bg-slate-950/80 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 outline-none w-full max-w-[180px] transition-all hover:bg-slate-900 cursor-pointer shadow-sm"
+                                    aria-label="Call remark"
+                                    className="bg-slate-950/80 border border-slate-700 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-200 outline-none w-full transition-all hover:bg-slate-900 cursor-pointer"
                                   >
                                     <option value="">Select a remark...</option>
                                     {PREDEFINED_REMARKS.map(remark => (
@@ -393,26 +391,25 @@ export default function CampaignExecutionPage() {
                                       <option value={contact.remarks}>{contact.remarks}</option>
                                     )}
                                   </select>
+                                  <input
+                                    type="text"
+                                    placeholder="Write what the customer said..."
+                                    aria-label="Call feedback"
+                                    value={contact.feedback || ""}
+                                    onChange={(e) => {
+                                      setContacts(prev => prev.map(c => c.id === contact.id ? { ...c, feedback: e.target.value } : c));
+                                    }}
+                                    onBlur={(e) => updateFeedback(contact.id, e.target.value)}
+                                    className="w-full bg-slate-950/80 border border-slate-700 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 outline-none transition-all hover:bg-slate-900"
+                                  />
                                 </div>
                               </td>
-                              <td className="px-6 py-4">
-                                <input
-                                  type="text"
-                                  placeholder="Type feedback..."
-                                  value={contact.feedback || ""}
-                                  onChange={(e) => {
-                                    setContacts(prev => prev.map(c => c.id === contact.id ? { ...c, feedback: e.target.value } : c));
-                                  }}
-                                  onBlur={(e) => updateFeedback(contact.id, e.target.value)}
-                                  className="w-full bg-slate-950/80 border border-slate-700 focus:border-amber-500 rounded-lg px-3 py-2 text-xs font-medium text-slate-300 outline-none transition-all hover:bg-slate-900 shadow-sm"
-                                />
-                              </td>
-                              <td className="px-6 py-4 text-right">
-                                <div className="flex items-center justify-end gap-3 transition-opacity">
+                              <td className="px-2 py-2 text-right whitespace-nowrap">
+                                <div className="flex items-center justify-end gap-1 transition-opacity">
                                   {contact.status !== "Waiting" && (
                                     <button 
                                       onClick={() => updateStatus(contact.id, "Waiting")}
-                                      className="group relative px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-700 text-slate-400 overflow-hidden transition-all duration-300 hover:border-rose-500 hover:text-white hover:shadow-[0_0_15px_rgba(244,63,94,0.4)] hover:-translate-y-0.5 active:scale-95"
+                                      className="group relative px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-700 text-slate-400 overflow-hidden transition-all duration-300 hover:border-rose-500 hover:text-white hover:shadow-[0_0_15px_rgba(244,63,94,0.4)] hover:-translate-y-0.5 active:scale-95"
                                     >
                                       <div className="absolute inset-0 bg-rose-500/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-out rounded-xl"></div>
                                       <span className="relative flex items-center gap-1.5 z-10">
@@ -423,7 +420,7 @@ export default function CampaignExecutionPage() {
                                   {contact.status !== "Contacted" && (
                                     <button 
                                       onClick={() => updateStatus(contact.id, "Contacted")}
-                                      className="group relative px-4 py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-700 text-sky-400 overflow-hidden transition-all duration-300 hover:border-sky-500 hover:text-white hover:shadow-[0_0_15px_rgba(14,165,233,0.4)] hover:-translate-y-0.5 active:scale-95"
+                                      className="group relative px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-700 text-sky-400 overflow-hidden transition-all duration-300 hover:border-sky-500 hover:text-white hover:shadow-[0_0_15px_rgba(14,165,233,0.4)] hover:-translate-y-0.5 active:scale-95"
                                     >
                                       <div className="absolute inset-0 bg-sky-500/20 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-out rounded-xl"></div>
                                       <span className="relative flex items-center gap-1.5 z-10">
@@ -434,11 +431,11 @@ export default function CampaignExecutionPage() {
                                   {contact.status !== "Completed" && (
                                     <button 
                                       onClick={() => updateStatus(contact.id, "Completed")}
-                                      className="group relative px-4 py-2 rounded-xl text-xs font-bold bg-amber-500/10 border border-amber-500/30 text-amber-400 overflow-hidden transition-all duration-300 hover:border-amber-400 hover:text-white hover:shadow-[0_0_20px_rgba(251,191,36,0.6)] hover:-translate-y-0.5 active:scale-95"
+                                      className="group relative px-2 py-1.5 rounded-lg text-[11px] font-bold bg-amber-500/10 border border-amber-500/30 text-amber-400 overflow-hidden transition-all duration-300 hover:border-amber-400 hover:text-white hover:shadow-[0_0_20px_rgba(251,191,36,0.6)] hover:-translate-y-0.5 active:scale-95"
                                     >
                                       <div className="absolute inset-0 bg-amber-500/40 translate-y-full group-hover:translate-y-0 transition-transform duration-300 ease-out rounded-xl"></div>
                                       <span className="relative flex items-center gap-1.5 z-10">
-                                        <CheckCircle2 size={14} className="group-hover:scale-125 transition-transform duration-300" /> Completed
+                                        <CheckCircle2 size={14} className="group-hover:scale-125 transition-transform duration-300" /> Done
                                       </span>
                                     </button>
                                   )}
