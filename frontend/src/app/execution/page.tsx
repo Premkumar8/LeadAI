@@ -50,6 +50,15 @@ export default function CampaignExecutionPage() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
 
+  // Last action on a row: "cell" flashes the remark/feedback cell, "row" flashes the whole row and moves to it.
+  const [highlight, setHighlight] = useState<{ id: string; kind: "cell" | "row" } | null>(null);
+
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = setTimeout(() => setHighlight(null), 2500);
+    return () => clearTimeout(timer);
+  }, [highlight]);
+
   useEffect(() => {
     setCurrentPage(1);
   }, [searchQuery, activeTab, selectedCampaignId]);
@@ -92,6 +101,21 @@ export default function CampaignExecutionPage() {
 
   const totalPages = Math.ceil(activeContacts.length / itemsPerPage);
   const paginatedContacts = activeContacts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+
+  // After a status change the row can move tabs or pages: go to its page, then scroll to it.
+  useEffect(() => {
+    if (!highlight || highlight.kind !== "row") return;
+    const index = activeContacts.findIndex(c => c.id === highlight.id);
+    if (index === -1) return;
+    const page = Math.floor(index / itemsPerPage) + 1;
+    if (page !== currentPage) {
+      setCurrentPage(page);
+      return;
+    }
+    requestAnimationFrame(() => {
+      document.getElementById(`telecall-row-${highlight.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+  }, [highlight, activeContacts, currentPage]);
   const toggleSelection = (id: string) => {
     const newSet = new Set(selectedContacts);
     if (newSet.has(id)) newSet.delete(id);
@@ -119,6 +143,9 @@ export default function CampaignExecutionPage() {
     try {
       await api.contacts.update(contactId, { status: newStatus });
       setContacts(prev => prev.map(c => c.id === contactId ? { ...c, status: newStatus } : c));
+      // Move to the tab the row now belongs to, then flash and scroll to it.
+      setActiveTab(newStatus === "Waiting" ? "Not Contacted" : "Contacted");
+      setHighlight({ id: contactId, kind: "row" });
     } catch (error) {
       console.error("Failed to update status", error);
       alert("Failed to update status. Please try again.");
@@ -129,6 +156,7 @@ export default function CampaignExecutionPage() {
     try {
       await api.contacts.update(contactId, { remarks: newRemark });
       setContacts(prev => prev.map(c => c.id === contactId ? { ...c, remarks: newRemark } : c));
+      setHighlight({ id: contactId, kind: "cell" });
     } catch (error) {
       console.error("Failed to update remark", error);
       alert("Failed to update remark. Please try again.");
@@ -139,6 +167,7 @@ export default function CampaignExecutionPage() {
     try {
       await api.contacts.update(contactId, { feedback: newFeedback });
       setContacts(prev => prev.map(c => c.id === contactId ? { ...c, feedback: newFeedback } : c));
+      setHighlight({ id: contactId, kind: "cell" });
     } catch (error) {
       console.error("Failed to update feedback", error);
       alert("Failed to update feedback. Please try again.");
@@ -330,7 +359,13 @@ export default function CampaignExecutionPage() {
                           const avatarColor = getAvatarColor(contact.full_name || "");
                           
                           return (
-                            <tr key={contact.id} className="hover:bg-slate-800/40 transition-colors group">
+                            <tr
+                              key={contact.id}
+                              id={`telecall-row-${contact.id}`}
+                              className={`hover:bg-slate-800/40 transition-colors duration-700 group ${
+                                highlight?.id === contact.id && highlight?.kind === "row" ? "bg-amber-500/15 ring-1 ring-inset ring-amber-500/60" : ""
+                              }`}
+                            >
                               <td className="px-2 py-2 text-center font-bold text-slate-600 group-hover:text-amber-500 transition-colors">
                                 <input 
                                   type="checkbox" 
@@ -375,7 +410,9 @@ export default function CampaignExecutionPage() {
                               <td className="px-3 py-2">
                                 {getStatusBadge(contact.status || "Waiting")}
                               </td>
-                              <td className="px-3 py-2">
+                              <td className={`px-3 py-2 transition-colors duration-700 ${
+                                highlight?.id === contact.id && highlight?.kind === "cell" ? "bg-amber-500/25 ring-1 ring-inset ring-amber-400" : ""
+                              }`}>
                                 <div className="flex flex-col gap-1.5 min-w-[260px]">
                                   <select
                                     value={contact.remarks || ""}
