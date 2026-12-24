@@ -3,19 +3,19 @@
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
-import { 
-  LayoutDashboard, 
-  Users, 
-  Building2, 
-  Contact2, 
-  KanbanSquare, 
-  Video, 
-  CheckSquare, 
-  Bot, 
-  BarChart3, 
-  Settings as SettingsIcon, 
-  LogOut, 
-  User, 
+import {
+  LayoutDashboard,
+  Users,
+  Building2,
+  Contact2,
+  KanbanSquare,
+  Video,
+  CheckSquare,
+  Bot,
+  BarChart3,
+  Settings as SettingsIcon,
+  LogOut,
+  User,
   Sparkles,
   Menu,
   X,
@@ -25,7 +25,8 @@ import {
   FolderOpen,
   Megaphone,
   ShoppingBag,
-  UserRound
+  UserRound,
+  ShieldCheck,
 } from "lucide-react";
 import { api } from "@/lib/api";
 
@@ -38,7 +39,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const [theme, setTheme] = useState("dark");
   const [unpaidCount, setUnpaidCount] = useState(0);
 
-  const publicPages = ["/login", "/register"];
+  const publicPages = ["/login", "/register", "/terms", "/privacy"];
   const isPublicPage = publicPages.includes(pathname);
 
   useEffect(() => {
@@ -143,6 +144,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     // { name: "Meetings AI", href: "/meetings", icon: Video },
     { name: "Action Tasks", href: "/tasks", icon: CheckSquare },
     // { name: "AI Sales Assistant", href: "/assistant", icon: Bot, highlight: true },
+    ...(user?.role === "admin" ? [{ name: "Team & Access", href: "/users", icon: ShieldCheck }] : []),
   ];
 
   return (

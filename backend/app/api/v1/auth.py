@@ -1,5 +1,6 @@
 import secrets
 from datetime import timedelta
+from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -99,20 +100,11 @@ def google_login(payload: dict, db: Session = Depends(get_db)):
     if not email or not info.get("email_verified"):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google account email is not verified.")
 
+    # Only staff that an admin has already added may sign in with Google.
+    # Any Google account can authenticate, so we never create accounts here.
     user = db.query(User).filter(User.email == email).first()
     if not user:
-        # Only pre-approved staff should get in: create the account as a plain member.
-        random_pass = get_password_hash(secrets.token_urlsafe(32))
-        user = User(
-            name=name,
-            email=email,
-            password_hash=random_pass,
-            company_name="Swamy Jewellery",
-            role="member",
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This Google account has not been invited.")
 
     access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     token = create_access_token(subject=user.id, expires_delta=access_token_expires)
@@ -121,6 +113,25 @@ def google_login(payload: dict, db: Session = Depends(get_db)):
         "token_type": "bearer",
         "user": user
     }
+
+@router.get("/users", response_model=List[UserResponse])
+def list_users(db: Session = Depends(get_db), _admin: User = Depends(require_admin)):
+    return db.query(User).order_by(User.created_at).all()
+
+@router.patch("/users/{user_id}/role", response_model=UserResponse)
+def set_user_role(user_id: str, body: dict, db: Session = Depends(get_db), admin: User = Depends(require_admin)):
+    role = body.get("role")
+    if role not in ("admin", "manager", "member"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Role must be admin, manager or member.")
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+    if str(target.id) == str(admin.id) and role != "admin":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="You cannot remove your own admin role.")
+    target.role = role
+    db.commit()
+    db.refresh(target)
+    return target
 
 @router.get("/me", response_model=UserResponse)
 def get_me(current_user: User = Depends(get_current_user)):

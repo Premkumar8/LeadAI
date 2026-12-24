@@ -63,7 +63,10 @@ export const api = {
       localStorage.setItem("avanta_user", JSON.stringify(data.user));
       return data;
     },
-    googleLogin: async (payload: { email: string; name: string }) => {
+    listUsers: () => apiFetch("/auth/users"),
+    setUserRole: (userId: string, role: "admin" | "manager" | "member") =>
+      apiFetch(`/auth/users/${userId}/role`, { method: "PATCH", json: { role } }),
+    googleLogin: async (payload: { credential: string }) => {
       const data = await apiFetch("/auth/google-login", { method: "POST", json: payload });
       localStorage.setItem("avanta_token", data.access_token);
       localStorage.setItem("avanta_user", JSON.stringify(data.user));
