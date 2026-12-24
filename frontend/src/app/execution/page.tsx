@@ -1,11 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Play, PhoneCall, CheckCircle2, Clock, Filter, Loader2, MessageSquareText, Search, MessageCircle, UserPlus, FileSpreadsheet } from "lucide-react";
+import { Play, PhoneCall, CheckCircle2, Clock, Filter, Loader2, Search, MessageCircle, UserPlus, FileSpreadsheet } from "lucide-react";
 import { api } from "@/lib/api";
 import AddCustomerModal from "@/components/customers/AddCustomerModal";
 import ImportCustomersModal from "@/components/customers/ImportCustomersModal";
-import { maskPhone, maskEmail } from "@/lib/mask";
 
 const PREDEFINED_REMARKS = [
   "Will visit",
@@ -321,8 +320,7 @@ export default function CampaignExecutionPage() {
                           <th className="px-2 py-3 font-bold">Customer</th>
                           <th className="px-2 py-3 font-bold">Phone & Area</th>
                           <th className="px-2 py-3 font-bold whitespace-nowrap">Status</th>
-                          <th className="px-2 py-3 font-bold w-48">Remarks</th>
-                          <th className="px-2 py-3 font-bold w-32">Feedback</th>
+                          <th className="px-3 py-3 font-bold w-80">Remark & feedback</th>
                           <th className="px-2 py-3 font-bold text-right whitespace-nowrap">Actions</th>
                         </tr>
                       </thead>
@@ -348,14 +346,14 @@ export default function CampaignExecutionPage() {
                                   </div>
                                   <div>
                                     <p className="font-bold text-slate-200 text-sm">{contact.full_name}</p>
-                                    <p className="text-[11px] text-slate-500 truncate max-w-[180px]" title={contact.email || ""}>{maskEmail(contact.email)}</p>
+                                    <p className="text-[11px] text-slate-500 truncate max-w-[180px]" title={contact.email || ""}>{contact.email || "No email"}</p>
                                   </div>
                                 </div>
                               </td>
                               <td className="px-3 py-2">
                                 <div className="flex items-center gap-3">
                                   <p className="text-slate-300 font-medium">
-                                    {maskPhone(contact.phone)}
+                                    {contact.phone || "No phone"}
                                   </p>
                                   <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                                     {contact.phone && (
@@ -378,12 +376,12 @@ export default function CampaignExecutionPage() {
                                 {getStatusBadge(contact.status || "Waiting")}
                               </td>
                               <td className="px-3 py-2">
-                                <div className="flex items-center gap-2">
-                                  <MessageSquareText size={14} className="text-slate-500" />
+                                <div className="flex flex-col gap-1.5 min-w-[260px]">
                                   <select
                                     value={contact.remarks || ""}
                                     onChange={(e) => updateRemark(contact.id, e.target.value)}
-                                    className="bg-slate-950/80 border border-slate-700 focus:border-amber-500 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-300 outline-none w-full min-w-[140px] transition-all hover:bg-slate-900 cursor-pointer shadow-sm"
+                                    aria-label="Call remark"
+                                    className="bg-slate-950/80 border border-slate-700 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-200 outline-none w-full transition-all hover:bg-slate-900 cursor-pointer"
                                   >
                                     <option value="">Select a remark...</option>
                                     {PREDEFINED_REMARKS.map(remark => (
@@ -393,19 +391,18 @@ export default function CampaignExecutionPage() {
                                       <option value={contact.remarks}>{contact.remarks}</option>
                                     )}
                                   </select>
+                                  <input
+                                    type="text"
+                                    placeholder="Write what the customer said..."
+                                    aria-label="Call feedback"
+                                    value={contact.feedback || ""}
+                                    onChange={(e) => {
+                                      setContacts(prev => prev.map(c => c.id === contact.id ? { ...c, feedback: e.target.value } : c));
+                                    }}
+                                    onBlur={(e) => updateFeedback(contact.id, e.target.value)}
+                                    className="w-full bg-slate-950/80 border border-slate-700 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 outline-none transition-all hover:bg-slate-900"
+                                  />
                                 </div>
-                              </td>
-                              <td className="px-3 py-2">
-                                <input
-                                  type="text"
-                                  placeholder="Type feedback..."
-                                  value={contact.feedback || ""}
-                                  onChange={(e) => {
-                                    setContacts(prev => prev.map(c => c.id === contact.id ? { ...c, feedback: e.target.value } : c));
-                                  }}
-                                  onBlur={(e) => updateFeedback(contact.id, e.target.value)}
-                                  className="w-full bg-slate-950/80 border border-slate-700 focus:border-amber-500 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-300 outline-none transition-all hover:bg-slate-900 shadow-sm w-full min-w-[130px]"
-                                />
                               </td>
                               <td className="px-2 py-2 text-right whitespace-nowrap">
                                 <div className="flex items-center justify-end gap-1 transition-opacity">
