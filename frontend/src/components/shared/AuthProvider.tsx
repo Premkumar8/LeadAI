@@ -39,7 +39,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const [theme, setTheme] = useState("dark");
   const [unpaidCount, setUnpaidCount] = useState(0);
 
-  const publicPages = ["/login", "/register", "/terms", "/privacy"];
+  const publicPages = ["/login", "/terms", "/privacy"];
   const isPublicPage = publicPages.includes(pathname);
 
   useEffect(() => {
