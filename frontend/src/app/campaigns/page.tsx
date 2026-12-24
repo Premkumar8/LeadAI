@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Megaphone, Users, MessageSquare, MousePointerClick, Smartphone, Plus, Edit, Trash2, X, Loader2, Contact } from "lucide-react";
+import { maskPhone, maskEmail } from "@/lib/mask";
 
 export default function CampaignsPage() {
   const [campaigns, setCampaigns] = useState<any[]>([]);
@@ -253,8 +254,8 @@ export default function CampaignsPage() {
                         </p>
                       </div>
                       <div className="text-right">
-                        <p className="text-sm text-slate-400">{contact.phone || 'No Phone'}</p>
-                        <p className="text-sm text-slate-500 mt-0.5">{contact.email || 'No Email'}</p>
+                        <p className="text-sm text-slate-400">{maskPhone(contact.phone)}</p>
+                        <p className="text-sm text-slate-500 mt-0.5">{maskEmail(contact.email)}</p>
                       </div>
                     </div>
                   ))}

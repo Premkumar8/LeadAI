@@ -11,6 +11,7 @@ import {
 import NewSaleModal from "@/components/customers/NewSaleModal";
 import CustomerDetailDrawer from "@/components/customers/CustomerDetailDrawer";
 import { statusBadgeClass, tierOf } from "@/components/customers/customerUtils";
+import { maskPhone, maskEmail } from "@/lib/mask";
 
 const PAGE_SIZE = 15;
 
@@ -707,7 +708,7 @@ export default function ContactsPage() {
                           </div>
                           <div className="min-w-0">
                             <p className="font-black text-slate-100 text-[13px] truncate">{c.full_name}</p>
-                            <p className="text-[11px] text-slate-500 font-medium truncate">{c.phone || "No phone"}</p>
+                            <p className="text-[11px] text-slate-500 font-medium truncate">{maskPhone(c.phone)}</p>
                           </div>
                         </div>
                       </td>
@@ -782,7 +783,7 @@ export default function ContactsPage() {
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 truncate">
-                        {c.phone || "No phone"}{campaign ? ` · ${campaign.name}` : ""}
+                        {maskPhone(c.phone)}{campaign ? ` · ${campaign.name}` : ""}
                       </p>
                       <div className="flex items-center justify-between gap-2 mt-1.5">
                         <div className="flex items-center gap-1.5 min-w-0 text-xs">

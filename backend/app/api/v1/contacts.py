@@ -10,7 +10,7 @@ from app.schemas.crm import (
     ContactCreate, ContactResponse, ContactUpdate,
     ContactBulkImport, ContactBulkImportResult,
 )
-from app.api.v1.auth import get_current_user
+from app.api.v1.auth import get_current_user, require_admin
 
 router = APIRouter()
 
@@ -62,6 +62,12 @@ def bulk_import_contacts(payload: ContactBulkImport, db: Session = Depends(get_d
         _phone_key(p) for (p,) in db.query(Contact.phone).filter(Contact.phone.isnot(None)).all()
     }
     existing_phones.discard("")
+    existing_name_email = {
+        (n.strip().lower(), e.strip().lower())
+        for (n, e) in db.query(Contact.full_name, Contact.email).filter(Contact.email.isnot(None)).all()
+        if n and e
+    }
+    seen_name_email: dict[tuple, int] = {}
 
     created: List[Contact] = []
     skipped = []
@@ -74,6 +80,9 @@ def bulk_import_contacts(payload: ContactBulkImport, db: Session = Depends(get_d
             continue
 
         key = _phone_key(row.phone)
+        name_email = None
+        if row.email and row.email.strip():
+            name_email = (name.lower(), row.email.strip().lower())
         if key and len(key) >= 10:
             if key in existing_phones:
                 skipped.append({"row": idx, "full_name": name, "reason": "Phone already exists"})
@@ -82,6 +91,15 @@ def bulk_import_contacts(payload: ContactBulkImport, db: Session = Depends(get_d
                 skipped.append({"row": idx, "full_name": name, "reason": f"Duplicate of row {seen_in_file[key]} in file"})
                 continue
             seen_in_file[key] = idx
+        elif name_email:
+            # No usable phone: fall back to name + email so repeated rows are still caught
+            if name_email in existing_name_email:
+                skipped.append({"row": idx, "full_name": name, "reason": "Name and email already exist"})
+                continue
+            if name_email in seen_name_email:
+                skipped.append({"row": idx, "full_name": name, "reason": f"Duplicate of row {seen_name_email[name_email]} in file"})
+                continue
+            seen_name_email[name_email] = idx
 
         email = (row.email or "").strip() or None
         if email and not EMAIL_RE.match(email):
@@ -133,7 +151,7 @@ def update_contact(id: UUID, contact_in: ContactUpdate, db: Session = Depends(ge
     return contact
 
 @router.delete("/{id}")
-def delete_contact(id: UUID, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+def delete_contact(id: UUID, db: Session = Depends(get_db), current_user = Depends(require_admin)):
     contact = db.query(Contact).filter(Contact.id == id).first()
     if not contact:
         raise HTTPException(status_code=404, detail="Contact not found")

@@ -5,6 +5,7 @@ import { Play, PhoneCall, CheckCircle2, Clock, Filter, Loader2, MessageSquareTex
 import { api } from "@/lib/api";
 import AddCustomerModal from "@/components/customers/AddCustomerModal";
 import ImportCustomersModal from "@/components/customers/ImportCustomersModal";
+import { maskPhone, maskEmail } from "@/lib/mask";
 
 const PREDEFINED_REMARKS = [
   "Will visit",
@@ -347,14 +348,14 @@ export default function CampaignExecutionPage() {
                                   </div>
                                   <div>
                                     <p className="font-bold text-slate-200 text-base">{contact.full_name}</p>
-                                    <p className="text-xs text-slate-500 mt-0.5">{contact.email || "No email"}</p>
+                                    <p className="text-xs text-slate-500 mt-0.5">{maskEmail(contact.email)}</p>
                                   </div>
                                 </div>
                               </td>
                               <td className="px-6 py-4">
                                 <div className="flex items-center gap-3">
                                   <p className="text-slate-300 font-medium">
-                                    {contact.phone || "No phone"}
+                                    {maskPhone(contact.phone)}
                                   </p>
                                   <div className="flex items-center gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                                     {contact.phone && (

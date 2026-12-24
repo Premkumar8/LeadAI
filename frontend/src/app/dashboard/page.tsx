@@ -363,7 +363,7 @@ export default function DashboardPage() {
               <div key={camp.id} className="bg-slate-950/50 border border-slate-800 p-4 rounded-xl flex flex-col hover:border-amber-500/30 transition-colors">
                 <div className="flex justify-between items-start mb-3">
                   <div>
-                    <p className="font-bold text-slate-200 text-sm truncate max-w-[150px]" title={camp.name}>{camp.name}</p>
+                    <p className="font-bold text-slate-200 text-sm break-words line-clamp-2 pr-2" title={camp.name}>{camp.name}</p>
                     <p className="text-xs text-slate-500 mt-0.5">{camp.type}</p>
                   </div>
                   <span className="text-xs font-bold text-amber-500 bg-amber-500/10 px-2 py-1 rounded-md border border-amber-500/20">{percentage}%</span>
@@ -418,6 +418,10 @@ export default function DashboardPage() {
                     fontSize={11} 
                     tickLine={false} 
                     axisLine={false}
+                    interval={0}
+                    angle={-20}
+                    textAnchor="end"
+                    height={56}
                   />
                   <YAxis stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
                   <Tooltip 
@@ -502,7 +506,11 @@ export default function DashboardPage() {
                       fontSize={10} 
                       tickLine={false} 
                       axisLine={false}
-                      tickFormatter={(val) => val?.length > 6 ? val.substring(0, 6) + '..' : val}
+                      interval={0}
+                      angle={-25}
+                      textAnchor="end"
+                      height={56}
+                      tickFormatter={(val) => (val?.length > 14 ? val.substring(0, 13) + '…' : val)}
                     />
                     <YAxis stroke="#64748B" fontSize={10} tickLine={false} axisLine={false} />
                     <Tooltip 

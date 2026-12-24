@@ -245,5 +245,6 @@ class Campaign(Base):
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
     # Relationships
-    contacts = relationship("Contact", back_populates="campaign", cascade="all, delete-orphan")
+    # Deleting a campaign unlinks its customers (campaign_id -> NULL); it does NOT delete them.
+    contacts = relationship("Contact", back_populates="campaign")
     leads = relationship("Lead", back_populates="campaign")
