@@ -40,6 +40,14 @@ async function apiFetch(path: string, options: RequestOptions = {}) {
   return response;
 }
 
+function toQuery(params: Record<string, string | number | undefined>): string {
+  const sp = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && String(v) !== "") sp.set(k, String(v));
+  });
+  return sp.toString();
+}
+
 export const api = {
   // Authentication
   auth: {
@@ -121,6 +129,9 @@ export const api = {
 
   // Sales (purchases recorded against existing customers)
   sales: {
+    history: (params: Record<string, string | number | undefined>) => apiFetch(`/sales/history?${toQuery(params)}`),
+    // Returns the raw Response so the caller can save the CSV file.
+    historyExport: (params: Record<string, string | number | undefined>) => apiFetch(`/sales/history/export?${toQuery(params)}`),
     list: (contactId?: string) => apiFetch(contactId ? `/sales/?contact_id=${contactId}` : "/sales/"),
     create: (body: any) => apiFetch("/sales/", { method: "POST", json: body }),
     delete: (id: string) => apiFetch(`/sales/${id}`, { method: "DELETE" }),
