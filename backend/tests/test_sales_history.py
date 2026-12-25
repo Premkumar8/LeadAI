@@ -73,7 +73,7 @@ def test_csv_export_matches_filters(client):
     assert res.status_code == status.HTTP_200_OK
     assert res.headers["content-type"].startswith("text/csv")
     lines = res.text.strip().splitlines()
-    assert lines[0].startswith("Customer,Phone,Area,Campaign,Jewellery item,Gold (g),Amount,Sale date")
+    assert lines[0].startswith("Customer,Phone,Email,Area,Campaign,Jewellery item,Gold (g),Amount,Sale date")
     assert len(lines) == 2
     assert '"Kasu Malai, 32g"' in lines[1]  # commas inside values are quoted
     assert "32.00" in lines[1] and "250000.00" in lines[1]

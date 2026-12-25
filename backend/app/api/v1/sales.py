@@ -130,6 +130,7 @@ def sales_history(
             "contact_id": str(contact.id),
             "customer_name": contact.full_name,
             "phone": contact.phone,
+            "email": contact.email,
             "area": contact.area,
             "campaign": campaign.name if campaign else None,
             "jewellery_item": sale.jewellery_item,
@@ -159,11 +160,12 @@ def sales_history_export(
     query = _history_query(db, _history_params(q, campaign_id, date_from, date_to, item))
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["Customer", "Phone", "Area", "Campaign", "Jewellery item", "Gold (g)", "Amount", "Sale date"])
+    writer.writerow(["Customer", "Phone", "Email", "Area", "Campaign", "Jewellery item", "Gold (g)", "Amount", "Sale date"])
     for sale, contact, campaign in query.yield_per(1000):
         writer.writerow([
             contact.full_name,
             contact.phone or "",
+            contact.email or "",
             contact.area or "",
             campaign.name if campaign else "",
             sale.jewellery_item or "",
