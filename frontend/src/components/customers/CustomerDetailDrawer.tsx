@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import {
   X, Loader2, Phone, Mail, MapPin, Megaphone, Crown, Sparkles, ShoppingBag, Edit,
   MessageCircle, CalendarDays, IndianRupee, Scale, StickyNote, MessageSquareText,
+  PhoneCall, Plus, Trash2, UserCheck, UserX,
 } from "lucide-react";
 import { statusBadgeClass, tierOf, phoneDigits } from "./customerUtils";
 
@@ -26,17 +27,65 @@ const rupees = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionD
 export default function CustomerDetailDrawer({ contact, campaigns, onClose, onRecordSale, onEdit, refreshKey = 0 }: Props) {
   const [sales, setSales] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [events, setEvents] = useState<any[]>([]);
+  const [eventForm, setEventForm] = useState({ event_name: "", event_date: "", notes: "" });
+  const [savingEvent, setSavingEvent] = useState(false);
+  const [activeOverride, setActiveOverride] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (!contact) return;
     let cancelled = false;
     setLoading(true);
+    setActiveOverride(null);
     api.sales.list(contact.id)
       .then((rows: any[]) => { if (!cancelled) setSales(rows); })
       .catch(() => { if (!cancelled) setSales([]); })
       .finally(() => { if (!cancelled) setLoading(false); });
+    api.events.forContact(contact.id)
+      .then((rows: any[]) => { if (!cancelled) setEvents(rows); })
+      .catch(() => { if (!cancelled) setEvents([]); });
     return () => { cancelled = true; };
   }, [contact?.id, refreshKey]);
+
+  const addEvent = async () => {
+    if (!contact || !eventForm.event_date) return alert("Pick the function date");
+    setSavingEvent(true);
+    try {
+      const created = await api.events.create({
+        contact_id: contact.id,
+        event_name: eventForm.event_name.trim() || null,
+        event_date: eventForm.event_date,
+        notes: eventForm.notes.trim() || null,
+      });
+      setEvents(list => [...list, created].sort((a, b) => a.event_date.localeCompare(b.event_date)));
+      setEventForm({ event_name: "", event_date: "", notes: "" });
+    } catch {
+      alert("Could not save function date");
+    } finally {
+      setSavingEvent(false);
+    }
+  };
+
+  const removeEvent = async (id: string) => {
+    if (!confirm("Remove this function date?")) return;
+    try {
+      await api.events.delete(id);
+      setEvents(list => list.filter(e => e.id !== id));
+    } catch {
+      alert("Could not remove function date");
+    }
+  };
+
+  const toggleActive = async () => {
+    if (!contact) return;
+    const next = !(activeOverride ?? contact.is_active ?? true);
+    try {
+      await api.contacts.update(contact.id, { is_active: next });
+      setActiveOverride(next);
+    } catch {
+      alert("Could not update active status");
+    }
+  };
 
   // Close on Escape
   useEffect(() => {
@@ -56,6 +105,7 @@ export default function CustomerDetailDrawer({ contact, campaigns, onClose, onRe
   const totalSpend = sales.reduce((sum, s) => sum + Number(s.amount || 0), 0);
   const lastSale = sales[0];
   const waPhone = phoneDigits(contact.phone);
+  const isActive = activeOverride ?? contact.is_active ?? true;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
@@ -76,6 +126,9 @@ export default function CustomerDetailDrawer({ contact, campaigns, onClose, onRe
                 <div className="flex items-center gap-2 mt-1 flex-wrap">
                   <span className={`px-2 py-0.5 rounded-full border text-[10px] font-black uppercase ${statusBadgeClass(contact.status)}`}>
                     {contact.status || "Waiting"}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full border text-[10px] font-black uppercase ${isActive ? "border-emerald-500/40 text-emerald-400" : "border-slate-600 text-slate-400"}`}>
+                    {isActive ? "Active" : "Inactive"}
                   </span>
                   {tier === "HIGH" ? (
                     <span className="inline-flex items-center gap-1 text-[11px] font-black text-amber-700 dark:text-amber-400"><Crown size={12} /> High customer</span>
@@ -107,6 +160,13 @@ export default function CustomerDetailDrawer({ contact, campaigns, onClose, onRe
                 <MessageCircle size={14} /> WhatsApp
               </a>
             )}
+            <button
+              onClick={toggleActive}
+              className="px-3 py-2 rounded-xl border border-slate-700 hover:border-amber-500 text-slate-300 text-xs font-black flex items-center gap-1.5 cursor-pointer"
+              title={isActive ? "Mark inactive" : "Mark active"}
+            >
+              {isActive ? <UserX size={14} /> : <UserCheck size={14} />}
+            </button>
             <button
               onClick={() => onEdit(contact)}
               className="px-3 py-2 rounded-xl border border-slate-700 hover:border-amber-500 text-slate-300 text-xs font-black flex items-center gap-1.5 cursor-pointer"
@@ -143,6 +203,7 @@ export default function CustomerDetailDrawer({ contact, campaigns, onClose, onRe
               { icon: CalendarDays, label: "Source", value: contact.lead_source },
               { icon: StickyNote, label: "Remarks", value: contact.remarks },
               { icon: MessageSquareText, label: "Feedback", value: contact.feedback },
+              { icon: PhoneCall, label: "Last call", value: contact.last_contacted_at ? formatDate(contact.last_contacted_at) : "Never" },
             ].map(({ icon: Icon, label, value }) => (
               <div key={label} className="flex items-start gap-3 px-3 py-2">
                 <Icon size={13} className="text-slate-500 mt-0.5 shrink-0" />
@@ -150,6 +211,40 @@ export default function CustomerDetailDrawer({ contact, campaigns, onClose, onRe
                 <span className="text-slate-200 font-medium break-words min-w-0">{value || "—"}</span>
               </div>
             ))}
+          </div>
+
+          {/* Function dates */}
+          <div>
+            <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5"><CalendarDays size={12} /> Function dates</h4>
+            {events.length === 0 ? (
+              <p className="text-[11px] text-slate-600 mb-2">No function dates yet.</p>
+            ) : (
+              <ul className="space-y-1.5 mb-3">
+                {events.map(ev => (
+                  <li key={ev.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950 border border-slate-800 px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-200 truncate">{ev.event_name || "Function"}</p>
+                      <p className="text-[11px] text-slate-500">{formatDate(ev.event_date)}{ev.notes ? ` · ${ev.notes}` : ""}</p>
+                    </div>
+                    <button onClick={() => removeEvent(ev.id)} className="text-slate-500 hover:text-red-400 cursor-pointer p-1" title="Remove">
+                      <Trash2 size={13} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="rounded-xl border border-dashed border-slate-700 p-3 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <input value={eventForm.event_name} onChange={e => setEventForm(f => ({ ...f, event_name: e.target.value }))} placeholder="Function name" className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-amber-500" />
+                <input type="date" value={eventForm.event_date} onChange={e => setEventForm(f => ({ ...f, event_date: e.target.value }))} className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-amber-500 [color-scheme:dark]" />
+              </div>
+              <div className="flex gap-2">
+                <input value={eventForm.notes} onChange={e => setEventForm(f => ({ ...f, notes: e.target.value }))} placeholder="Notes (optional)" className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-amber-500" />
+                <button onClick={addEvent} disabled={savingEvent} className="px-3 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-snow text-xs font-black flex items-center gap-1 cursor-pointer">
+                  {savingEvent ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Add
+                </button>
+              </div>
+            </div>
           </div>
 
           {/* Purchase history */}

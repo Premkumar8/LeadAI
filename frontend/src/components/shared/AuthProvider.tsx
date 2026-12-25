@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
+import CustomerLookup from "@/components/shared/CustomerLookup";
 import {
   LayoutDashboard,
   Users,
@@ -256,10 +257,13 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
       <div className="flex-1 flex flex-col lg:pl-64 min-w-0">
         {/* Desktop Top Header */}
         <header className="hidden lg:flex h-16 border-b border-slate-900 bg-slate-950/40 backdrop-blur-md items-center justify-between px-8 sticky top-0 z-35">
-          <div className="flex items-center">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-widest">
+          <div className="flex items-center gap-6 flex-1 min-w-0">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-widest shrink-0">
               {pathname === "/dashboard" ? "Overview" : menuItems.find(m => m.href === pathname)?.name || pathname.substring(1).replace("-", " ")}
             </span>
+            <div className="flex-1 max-w-md">
+              <CustomerLookup />
+            </div>
           </div>
           
           <div className="flex items-center gap-4">

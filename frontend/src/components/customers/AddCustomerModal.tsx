@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { UserPlus, X, Loader2 } from "lucide-react";
+import { UserPlus, X, Loader2, Plus, Trash2, CalendarDays } from "lucide-react";
 import DuplicateMatchesPanel from "./DuplicateMatchesPanel";
 import { findDuplicateMatches, LEAD_SOURCES } from "./customerUtils";
 
@@ -27,6 +27,8 @@ export default function AddCustomerModal({ open, onClose, contacts, campaigns, d
   const [leadSource, setLeadSource] = useState(LEAD_SOURCES[0]);
   const [campaignId, setCampaignId] = useState(defaultCampaignId);
   const [saving, setSaving] = useState(false);
+  // A customer can have several function (event) dates, e.g. a wedding and a later ceremony
+  const [functions, setFunctions] = useState<{ event_name: string; event_date: string; notes: string }[]>([]);
 
   // Fresh form every time it opens, pre-set to the campaign being worked on
   useEffect(() => {
@@ -34,7 +36,11 @@ export default function AddCustomerModal({ open, onClose, contacts, campaigns, d
     setName(""); setPhone(""); setEmail(""); setArea(""); setAddress("");
     setLeadSource(LEAD_SOURCES[0]);
     setCampaignId(defaultCampaignId);
+    setFunctions([]);
   }, [open, defaultCampaignId]);
+
+  const updateFunction = (i: number, patch: Partial<{ event_name: string; event_date: string; notes: string }>) =>
+    setFunctions(list => list.map((f, idx) => (idx === i ? { ...f, ...patch } : f)));
 
   const duplicateMatches = useMemo(() => findDuplicateMatches(contacts, name, phone), [contacts, name, phone]);
 
@@ -59,6 +65,21 @@ export default function AddCustomerModal({ open, onClose, contacts, campaigns, d
       if (campaignId) payload.campaign_id = campaignId;
 
       const newContact = await api.contacts.create(payload);
+
+      // Save each function date as its own event for this customer
+      for (const f of functions) {
+        if (!f.event_date) continue;
+        try {
+          await api.events.create({
+            contact_id: newContact.id,
+            event_name: f.event_name.trim() || null,
+            event_date: f.event_date,
+            notes: f.notes.trim() || null,
+          });
+        } catch (evErr) {
+          console.warn("Could not save function date", evErr);
+        }
+      }
 
       // Auto-create lead so it displays on Dashboard
       try {
@@ -133,6 +154,32 @@ export default function AddCustomerModal({ open, onClose, contacts, campaigns, d
               <label className="block text-xs font-semibold text-slate-400 mb-1">Area / Location</label>
               <input type="text" value={area} onChange={(e) => setArea(e.target.value)} placeholder="e.g. T. Nagar, Chennai" className={inputClass} />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-800 p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-400"><CalendarDays size={13} /> Function dates <span className="text-slate-600 font-normal">(optional)</span></label>
+              <button
+                type="button"
+                onClick={() => setFunctions(list => [...list, { event_name: "", event_date: "", notes: "" }])}
+                className="flex items-center gap-1 text-xs font-bold text-amber-400 hover:text-amber-300 cursor-pointer"
+              >
+                <Plus size={13} /> Add function
+              </button>
+            </div>
+            {functions.length === 0 && <p className="text-[11px] text-slate-600">No functions added. Add a wedding, ceremony or other event date.</p>}
+            {functions.map((f, i) => (
+              <div key={i} className="grid grid-cols-[1fr_auto_auto] gap-2 items-start">
+                <div className="space-y-2">
+                  <input type="text" value={f.event_name} onChange={(e) => updateFunction(i, { event_name: e.target.value })} placeholder="e.g. Daughter's wedding" className={inputClass} />
+                  <input type="text" value={f.notes} onChange={(e) => updateFunction(i, { notes: e.target.value })} placeholder="Notes (optional)" className={inputClass} />
+                </div>
+                <input type="date" value={f.event_date} onChange={(e) => updateFunction(i, { event_date: e.target.value })} className={`${inputClass} w-40 [color-scheme:dark]`} />
+                <button type="button" onClick={() => setFunctions(list => list.filter((_, idx) => idx !== i))} className="p-2 text-slate-500 hover:text-red-400 cursor-pointer" title="Remove function">
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            ))}
           </div>
 
           <div>

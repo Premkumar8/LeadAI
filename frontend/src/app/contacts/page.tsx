@@ -102,6 +102,7 @@ export default function ContactsPage() {
   const [areaFilter, setAreaFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [contactFilter, setContactFilter] = useState<ContactFilter>("ANY");
+  const [activeFilter, setActiveFilter] = useState<"ANY" | "ACTIVE" | "INACTIVE">("ANY");
   const [minGrams, setMinGrams] = useState("");
   const [maxGrams, setMaxGrams] = useState("");
   const [sortKey, setSortKey] = useState<SortKey>("NAME_ASC");
@@ -269,6 +270,8 @@ export default function ContactsPage() {
       if (campaignFilter === "__NONE__" ? !!c.campaign_id : campaignFilter && c.campaign_id !== campaignFilter) return false;
       if (areaFilter && (c.area || "").trim() !== areaFilter) return false;
       if (statusFilter && (c.status || "").trim() !== statusFilter) return false;
+      if (activeFilter === "ACTIVE" && c.is_active === false) return false;
+      if (activeFilter === "INACTIVE" && c.is_active !== false) return false;
 
       if (contactFilter === "HAS_PHONE" && !c.phone) return false;
       if (contactFilter === "NO_PHONE" && c.phone) return false;
@@ -308,12 +311,12 @@ export default function ContactsPage() {
     });
 
     return result;
-  }, [contacts, campaigns, search, tierFilter, sourceFilter, campaignFilter, areaFilter, statusFilter, contactFilter, minGrams, maxGrams, sortKey]);
+  }, [contacts, campaigns, search, tierFilter, sourceFilter, campaignFilter, areaFilter, statusFilter, activeFilter, contactFilter, minGrams, maxGrams, sortKey]);
 
   // Back to page 1 whenever the filter set changes
   useEffect(() => {
     setPage(1);
-  }, [search, tierFilter, sourceFilter, campaignFilter, areaFilter, statusFilter, contactFilter, minGrams, maxGrams, sortKey]);
+  }, [search, tierFilter, sourceFilter, campaignFilter, areaFilter, statusFilter, activeFilter, contactFilter, minGrams, maxGrams, sortKey]);
 
   const totalPages = Math.max(1, Math.ceil(filteredContacts.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -341,6 +344,7 @@ export default function ContactsPage() {
     },
     areaFilter && { label: `Area: ${areaFilter}`, clear: () => setAreaFilter("") },
     statusFilter && { label: `Status: ${statusFilter}`, clear: () => setStatusFilter("") },
+    activeFilter !== "ANY" && { label: activeFilter === "ACTIVE" ? "Active only" : "Inactive only", clear: () => setActiveFilter("ANY") },
     contactFilter !== "ANY" && {
       label: { HAS_PHONE: "Has phone", HAS_EMAIL: "Has email", NO_PHONE: "Missing phone" }[contactFilter],
       clear: () => setContactFilter("ANY"),
@@ -357,6 +361,7 @@ export default function ContactsPage() {
     setAreaFilter("");
     setStatusFilter("");
     setContactFilter("ANY");
+    setActiveFilter("ANY");
     setMinGrams("");
     setMaxGrams("");
     setSortKey("NAME_ASC");
@@ -562,6 +567,7 @@ export default function ContactsPage() {
               },
               { label: "Area / Location", value: areaFilter, set: setAreaFilter, options: filterOptions.areas.map(a => ({ value: a, label: a })) },
               { label: "Status", value: statusFilter, set: setStatusFilter, options: filterOptions.statuses.map(s => ({ value: s, label: s })) },
+              { label: "Active / Inactive", value: activeFilter, set: setActiveFilter as (v: string) => void, options: [{ value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" }] },
             ].map(f => (
               <div key={f.label}>
                 <label className="block text-[11px] font-black uppercase tracking-wider text-slate-400 mb-1">{f.label}</label>
@@ -708,17 +714,18 @@ export default function ContactsPage() {
                           </div>
                           <div className="min-w-0">
                             <p className="font-black text-slate-100 text-[13px] truncate">{c.full_name}</p>
-                            <p className="text-[11px] text-slate-500 font-medium truncate">{maskPhone(c.phone)}</p>
+                            <p className="text-[11px] text-slate-500 font-medium truncate">{maskPhone(c.phone)}{c.is_active === false ? " · Inactive" : ""}</p>
                           </div>
                         </div>
                       </td>
 
                       {/* Purchase: item + grams + tier */}
                       <td className="py-2 px-3">
-                        <p className="font-bold text-slate-300 truncate">{c.jewellery_item || (grams > 0 ? "Jewellery" : "—")}</p>
+                        <p className="font-bold text-slate-300 truncate">{c.last_purchase_item || c.jewellery_item || (grams > 0 ? "Jewellery" : "—")}</p>
                         <div className="flex items-center gap-1.5 mt-0.5">
                           <span className="font-black text-amber-800 dark:text-amber-400">{grams.toFixed(1)}g</span>
                           <TierChip tier={tier} />
+                          {c.last_purchase_date && <span className="text-[10px] text-slate-500 truncate">· {new Date(c.last_purchase_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}</span>}
                         </div>
                       </td>
 

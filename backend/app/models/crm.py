@@ -1,6 +1,6 @@
 import uuid
-from datetime import datetime, timezone
-from sqlalchemy import Column, String, DateTime, ForeignKey, Integer, Float, Boolean, Text, Table
+from datetime import date, datetime, timezone
+from sqlalchemy import Column, String, Date, DateTime, ForeignKey, Integer, Float, Boolean, Text, Table
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -71,6 +71,8 @@ class Contact(Base):
     feedback = Column(Text, nullable=True)
     gold_grams = Column(Float, default=0.0, nullable=True)
     jewellery_item = Column(String(255), nullable=True)
+    is_active = Column(Boolean, default=True, nullable=False, index=True)
+    last_contacted_at = Column(DateTime(timezone=True), nullable=True)
 
     @property
     def customer_tier(self):
@@ -86,6 +88,20 @@ class Contact(Base):
     company = relationship("Company", back_populates="contacts")
     campaign = relationship("Campaign", back_populates="contacts")
     sales = relationship("Sale", back_populates="contact", cascade="all, delete-orphan", order_by="Sale.sale_date.desc()")
+    event_dates = relationship("EventDate", back_populates="contact", cascade="all, delete-orphan", order_by="EventDate.event_date")
+
+
+class EventDate(Base):
+    __tablename__ = "event_dates"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    contact_id = Column(UUID(as_uuid=True), ForeignKey("contacts.id", ondelete="CASCADE"), nullable=False, index=True)
+    event_name = Column(String(255), nullable=True)
+    event_date = Column(Date, nullable=False, index=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+
+    contact = relationship("Contact", back_populates="event_dates")
 
 
 class Sale(Base):

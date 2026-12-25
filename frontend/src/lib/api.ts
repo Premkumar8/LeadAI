@@ -97,6 +97,15 @@ export const api = {
     delete: (id: string) => apiFetch(`/contacts/${id}`, { method: "DELETE" }),
     bulkImport: (body: { campaign_id?: string | null; contacts: any[] }) =>
       apiFetch("/contacts/bulk", { method: "POST", json: body }),
+    lookup: (q: string) => apiFetch(`/contacts/lookup?q=${encodeURIComponent(q)}`),
+  },
+
+  // Customer function / event dates
+  events: {
+    forContact: (contactId: string) => apiFetch(`/events/?contact_id=${contactId}`),
+    byMonth: (year: number, month: number) => apiFetch(`/events/by-month?year=${year}&month=${month}`),
+    create: (body: any) => apiFetch("/events/", { method: "POST", json: body }),
+    delete: (id: string) => apiFetch(`/events/${id}`, { method: "DELETE" }),
   },
 
   // Sales (purchases recorded against existing customers)
