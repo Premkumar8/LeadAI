@@ -92,11 +92,31 @@ export const api = {
   // Contacts
   contacts: {
     list: () => apiFetch("/contacts/"),
+    get: (id: string) => apiFetch(`/contacts/${id}`),
     create: (body: any) => apiFetch("/contacts/", { method: "POST", json: body }),
     update: (id: string, body: any) => apiFetch(`/contacts/${id}`, { method: "PUT", json: body }),
     delete: (id: string) => apiFetch(`/contacts/${id}`, { method: "DELETE" }),
     bulkImport: (body: { campaign_id?: string | null; contacts: any[] }) =>
       apiFetch("/contacts/bulk", { method: "POST", json: body }),
+    lookup: (q: string) => apiFetch(`/contacts/lookup?q=${encodeURIComponent(q)}`),
+    // One page of customers with the filters applied on the server
+    search: (params: Record<string, any>) => {
+      const qs = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+      });
+      return apiFetch(`/contacts/search?${qs.toString()}`);
+    },
+    summary: (campaignId?: string) => apiFetch(`/contacts/summary${campaignId ? `?campaign=${campaignId}` : ""}`),
+    check: (body: { phones: string[]; names: string[] }) => apiFetch("/contacts/check", { method: "POST", json: body }),
+  },
+
+  // Customer function / event dates
+  events: {
+    forContact: (contactId: string) => apiFetch(`/events/?contact_id=${contactId}`),
+    byMonth: (year: number, month: number) => apiFetch(`/events/by-month?year=${year}&month=${month}`),
+    create: (body: any) => apiFetch("/events/", { method: "POST", json: body }),
+    delete: (id: string) => apiFetch(`/events/${id}`, { method: "DELETE" }),
   },
 
   // Sales (purchases recorded against existing customers)

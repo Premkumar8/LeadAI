@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from app.api.v1 import auth, companies, contacts, leads, activities, meetings, emails, tasks, ai, analytics, transactions, projects, campaigns, sales
+from app.api.v1 import auth, companies, contacts, leads, activities, meetings, emails, tasks, ai, analytics, transactions, projects, campaigns, sales, events
 
 api_router = APIRouter()
 
@@ -17,3 +17,4 @@ api_router.include_router(transactions.router, prefix="/transactions", tags=["tr
 api_router.include_router(projects.router, prefix="/projects", tags=["projects"])
 api_router.include_router(campaigns.router, prefix="/campaigns", tags=["campaigns"])
 api_router.include_router(sales.router, prefix="/sales", tags=["sales"])
+api_router.include_router(events.router, prefix="/events", tags=["events"])

@@ -87,7 +87,8 @@ export default function ImportCustomersModal({ open, onClose, contacts, campaign
   const [parseError, setParseError] = useState("");
   const [parsing, setParsing] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [result, setResult] = useState<{ created: number; skipped: { row: number; full_name: string; reason: string }[] } | null>(null);
+  const [result, setResult] = useState<{ created: number; merged: number; skipped: { row: number; full_name: string; reason: string }[]; skippedTotal: number } | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -137,16 +138,32 @@ export default function ImportCustomersModal({ open, onClose, contacts, campaign
     }
   };
 
+  // Which phones and names already exist in the database (checked on the server, in batches)
+  const [existing, setExisting] = useState<{ phones: Record<string, any>; names: Record<string, any> }>({ phones: {}, names: {} });
+  useEffect(() => {
+    if (!open || rawRows.length === 0) { setExisting({ phones: {}, names: {} }); return; }
+    let cancelled = false;
+    const phoneKeys = Array.from(new Set(rawRows.map(r => phoneKey(r.phone)).filter(k => k.length >= 10)));
+    const names = Array.from(new Set(rawRows.map(r => (r.full_name || "").trim()).filter(Boolean)));
+    const batches: { phones: string[]; names: string[] }[] = [];
+    for (let i = 0; i < Math.max(phoneKeys.length, names.length); i += 2000) {
+      batches.push({ phones: phoneKeys.slice(i, i + 2000), names: names.slice(i, i + 2000) });
+    }
+    (async () => {
+      const acc = { phones: {} as Record<string, any>, names: {} as Record<string, any> };
+      for (const b of batches) {
+        const res = await api.contacts.check(b);
+        Object.assign(acc.phones, res.phones);
+        Object.assign(acc.names, res.names);
+      }
+      if (!cancelled) setExisting(acc);
+    })().catch(() => { if (!cancelled) setExisting({ phones: {}, names: {} }); });
+    return () => { cancelled = true; };
+  }, [open, rawRows]);
+
   // Classify every row against existing customers and earlier rows in the file
   const preview: PreviewRow[] = useMemo(() => {
-    const byPhone = new Map<string, any>();
-    const byName = new Map<string, any>();
-    contacts.forEach(c => {
-      const k = phoneKey(c.phone);
-      if (k.length >= 10) byPhone.set(k, c);
-      byName.set(normName(c.full_name), c);
-    });
-    const campName = (id: string) => campaigns.find(x => x.id === id)?.name || "no campaign";
+    const campName = (id: string | null) => campaigns.find(x => x.id === id)?.name || "no campaign";
     const seen = new Map<string, number>();
 
     return rawRows.map((r, i) => {
@@ -154,22 +171,22 @@ export default function ImportCustomersModal({ open, onClose, contacts, campaign
       if (!r.full_name) return { ...r, rowNo, status: "skip" as const, note: "Missing name" };
       const k = phoneKey(r.phone);
       if (k.length >= 10) {
-        const existing = byPhone.get(k);
-        if (existing) {
-          const purchased = Number(existing.gold_grams || 0) > 0 ? `, purchased ${Number(existing.gold_grams).toFixed(1)}g` : "";
-          return { ...r, rowNo, status: "skip" as const, note: `Phone exists: ${existing.full_name} (${campName(existing.campaign_id)}, ${existing.status || "Waiting"}${purchased})` };
+        const existingRow = existing.phones[k];
+        if (existingRow) {
+          const purchased = Number(existingRow.gold_grams || 0) > 0 ? `, purchased ${Number(existingRow.gold_grams).toFixed(1)}g` : "";
+          return { ...r, rowNo, status: "skip" as const, note: `Phone exists: ${existingRow.full_name} (${campName(existingRow.campaign_id)}, ${existingRow.status || "Waiting"}${purchased}) — will merge` };
         }
         if (seen.has(k)) return { ...r, rowNo, status: "skip" as const, note: `Duplicate of row ${seen.get(k)}` };
         seen.set(k, rowNo);
       }
-      const sameName = byName.get(normName(r.full_name));
+      const sameName = existing.names[(r.full_name || "").trim().toLowerCase()];
       if (sameName) {
         return { ...r, rowNo, status: "warn" as const, note: `Same name exists (${sameName.phone || "no phone"}, ${campName(sameName.campaign_id)}) — will still import` };
       }
       if (!r.phone) return { ...r, rowNo, status: "warn" as const, note: "No phone number" };
       return { ...r, rowNo, status: "ready" as const, note: "New customer" };
     });
-  }, [rawRows, contacts, campaigns]);
+  }, [rawRows, existing, campaigns]);
 
   const counts = useMemo(() => ({
     ready: preview.filter(r => r.status === "ready").length,
@@ -181,17 +198,38 @@ export default function ImportCustomersModal({ open, onClose, contacts, campaign
   const handleImport = async () => {
     if (!importable.length) return;
     setImporting(true);
+    // Send in chunks so large files (tens of thousands of rows) don't time out on one request
+    const CHUNK = 1000;
+    const rows = importable.map(({ rowNo, status, note, ...fields }) => fields);
+    let created: any[] = [];
+    let merged = 0;
+    let skippedAll: { row: number; full_name: string; reason: string }[] = [];
+    let skippedTotal = 0;
     try {
-      const res = await api.contacts.bulkImport({
-        campaign_id: campaignId || null,
-        contacts: importable.map(({ rowNo, status, note, ...fields }) => fields),
-      });
-      setResult({ created: res.created.length, skipped: res.skipped });
+      setProgress({ done: 0, total: rows.length });
+      for (let start = 0; start < rows.length; start += CHUNK) {
+        const slice = rows.slice(start, start + CHUNK);
+        const res = await api.contacts.bulkImport({ campaign_id: campaignId || null, contacts: slice });
+        created = created.concat(res.created);
+        merged += res.merged || 0;
+        skippedTotal += res.skipped.length;
+        // Keep only the first 200 reasons on screen
+        if (skippedAll.length < 200) {
+          skippedAll = skippedAll.concat(res.skipped.map((s: any) => ({ ...s, row: s.row + start })).slice(0, 200 - skippedAll.length));
+        }
+        setProgress({ done: Math.min(start + CHUNK, rows.length), total: rows.length });
+      }
+      setResult({ created: created.length, merged, skipped: skippedAll, skippedTotal });
       setRawRows([]);
-      onImported(res.created);
+      onImported(created);
     } catch (err: any) {
-      alert(`Import failed: ${err?.message || "unknown error"}`);
+      alert(`Import stopped after ${created.length} customers: ${err?.message || "unknown error"}`);
+      if (created.length) {
+        setResult({ created: created.length, merged, skipped: skippedAll, skippedTotal });
+        onImported(created);
+      }
     } finally {
+      setProgress(null);
       setImporting(false);
     }
   };
@@ -260,7 +298,7 @@ export default function ImportCustomersModal({ open, onClose, contacts, campaign
 
           <p className="text-[11px] text-slate-500 font-medium">
             First row must be headers. Recognised columns: Name (required), Phone / Mobile, Email, Area / City, Address, Lead Source, Remarks.
-            Rows whose phone number already exists are skipped.
+            Rows whose phone number already exists are merged into that customer (only blank fields are filled).
           </p>
 
           {parseError && (
@@ -272,11 +310,15 @@ export default function ImportCustomersModal({ open, onClose, contacts, campaign
           {result && (
             <div className="rounded-xl border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50 dark:bg-emerald-500/10 p-3 text-xs space-y-1">
               <p className="font-black text-emerald-800 dark:text-emerald-300">
-                Imported {result.created} customer{result.created === 1 ? "" : "s"}
+                Imported {result.created} new customer{result.created === 1 ? "" : "s"}
                 {campaignId ? ` into ${campaigns.find(c => c.id === campaignId)?.name}` : ""}.
+                {result.merged > 0 ? ` ${result.merged} matched existing customers by phone and were merged.` : ""}
               </p>
+              {result.skippedTotal > 0 && (
+                <p className="text-slate-400 font-medium">{result.skippedTotal} row{result.skippedTotal === 1 ? "" : "s"} skipped{result.skippedTotal > result.skipped.length ? ` (showing first ${result.skipped.length})` : ""}:</p>
+              )}
               {result.skipped.length > 0 && (
-                <ul className="text-slate-400 font-medium list-disc pl-5">
+                <ul className="text-slate-400 font-medium list-disc pl-5 max-h-40 overflow-y-auto">
                   {result.skipped.map(s => <li key={s.row}>{s.full_name || `Row ${s.row}`}: {s.reason}</li>)}
                 </ul>
               )}
@@ -338,7 +380,9 @@ export default function ImportCustomersModal({ open, onClose, contacts, campaign
               className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-snow text-sm font-black rounded-xl transition-all shadow-md shadow-emerald-600/20 cursor-pointer flex items-center justify-center gap-2"
             >
               {importing && <Loader2 size={14} className="animate-spin" />}
-              Import {importable.length || ""} Customer{importable.length === 1 ? "" : "s"}
+              {importing && progress
+                ? `Importing ${progress.done.toLocaleString("en-IN")} / ${progress.total.toLocaleString("en-IN")}…`
+                : `Import ${importable.length || ""} Customer${importable.length === 1 ? "" : "s"}`}
             </button>
           </div>
         </div>

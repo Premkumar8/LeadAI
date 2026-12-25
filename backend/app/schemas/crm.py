@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional, List
 from uuid import UUID
 from pydantic import BaseModel, EmailStr, Field
@@ -57,6 +57,7 @@ class ContactCreate(ContactBase):
     company_id: Optional[UUID] = None
 
 class ContactUpdate(BaseModel):
+    is_active: Optional[bool] = None
     full_name: Optional[str] = None
     job_title: Optional[str] = None
     email: Optional[EmailStr] = None
@@ -76,6 +77,12 @@ class ContactUpdate(BaseModel):
 class ContactResponse(ContactBase):
     id: UUID
     company_id: Optional[UUID] = None
+    # Stored emails were already cleaned on input; don't re-reject older or unusual ones when reading
+    email: Optional[str] = None
+    is_active: bool = True
+    last_contacted_at: Optional[datetime] = None
+    last_purchase_item: Optional[str] = None
+    last_purchase_date: Optional[datetime] = None
 
     class Config:
         from_attributes = True
@@ -104,6 +111,7 @@ class ContactImportSkipped(BaseModel):
 class ContactBulkImportResult(BaseModel):
     created: List[ContactResponse]
     skipped: List[ContactImportSkipped]
+    merged: int = 0
 
 
 # --- SALE SCHEMAS ---
@@ -132,6 +140,27 @@ class SaleResponse(BaseModel):
 class SaleWithContact(BaseModel):
     sale: SaleResponse
     contact: ContactResponse
+
+
+# --- EVENT DATE SCHEMAS (customer functions / ceremonies) ---
+class EventDateCreate(BaseModel):
+    contact_id: UUID
+    event_name: Optional[str] = None
+    event_date: date
+    notes: Optional[str] = None
+
+class EventDateResponse(BaseModel):
+    id: UUID
+    contact_id: UUID
+    event_name: Optional[str] = None
+    event_date: date
+    notes: Optional[str] = None
+    model_config = {"from_attributes": True}
+
+class EventDateWithContact(EventDateResponse):
+    customer_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    is_active: bool = True
 
 
 # --- COMPANY SCHEMAS ---
