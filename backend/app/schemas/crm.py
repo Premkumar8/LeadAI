@@ -77,6 +77,8 @@ class ContactUpdate(BaseModel):
 class ContactResponse(ContactBase):
     id: UUID
     company_id: Optional[UUID] = None
+    # Stored emails were already cleaned on input; don't re-reject older or unusual ones when reading
+    email: Optional[str] = None
     is_active: bool = True
     last_contacted_at: Optional[datetime] = None
     last_purchase_item: Optional[str] = None
