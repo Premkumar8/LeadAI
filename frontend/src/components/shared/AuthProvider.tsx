@@ -25,7 +25,7 @@ import {
   Receipt,
   FolderOpen,
   Megaphone,
-  ShoppingBag,
+  ShoppingBag, History,
   UserRound,
   ShieldCheck,
 } from "lucide-react";
@@ -141,6 +141,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { name: "Campaigns", href: "/pipeline", icon: KanbanSquare },
     { name: "Customers", href: "/contacts", icon: ShoppingBag },
+    { name: "Purchase History", href: "/purchase-history", icon: History },
     { name: "Telecalling", href: "/execution", icon: UserRound },
     // { name: "Meetings AI", href: "/meetings", icon: Video },
     { name: "Action Tasks", href: "/tasks", icon: CheckSquare },
