@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { maskPhone } from "@/lib/mask";
+import { maskPhone, maskEmail } from "@/lib/mask";
 import { Download, Search, Loader2 } from "lucide-react";
 
 const PAGE_SIZE = 50;
@@ -12,6 +12,7 @@ type HistoryRow = {
   contact_id: string;
   customer_name: string;
   phone: string | null;
+  email: string | null;
   area: string | null;
   campaign: string | null;
   jewellery_item: string | null;
@@ -165,7 +166,7 @@ export default function PurchaseHistoryPage() {
             {rows.map((r) => (
               <tr key={r.sale_id} className="border-b border-slate-900 hover:bg-slate-900/60">
                 <td className="px-4 py-3 text-slate-100 font-medium">{r.customer_name}<div className="text-xs text-slate-500">{r.area || ""}</div></td>
-                <td className="px-4 py-3 text-slate-400">{maskPhone(r.phone)}</td>
+                <td className="px-4 py-3 text-slate-400">{maskPhone(r.phone)}<div className="text-xs text-slate-500">{maskEmail(r.email)}</div></td>
                 <td className="px-4 py-3 text-slate-300">{r.jewellery_item || "—"}</td>
                 <td className="px-4 py-3 text-right text-slate-200">{(r.gold_grams || 0).toFixed(2)}</td>
                 <td className="px-4 py-3 text-right text-slate-200">{r.amount == null ? "—" : `₹${r.amount.toLocaleString("en-IN")}`}</td>

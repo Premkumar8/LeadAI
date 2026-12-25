@@ -677,7 +677,7 @@ export default function ContactsPage() {
                           </div>
                           <div className="min-w-0">
                             <p className="font-black text-slate-100 text-[13px] truncate">{c.full_name}</p>
-                            <p className="text-[11px] text-slate-500 font-medium truncate">{maskPhone(c.phone)}{c.is_active === false ? " · Inactive" : ""}</p>
+                            <p className="text-[11px] text-slate-500 font-medium truncate">{maskPhone(c.phone)}{c.email ? ` · ${c.email}` : ""}{c.is_active === false ? " · Inactive" : ""}</p>
                           </div>
                         </div>
                       </td>
@@ -753,7 +753,7 @@ export default function ContactsPage() {
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 truncate">
-                        {maskPhone(c.phone)}{campaign ? ` · ${campaign.name}` : ""}
+                        {maskPhone(c.phone)}{c.email ? ` · ${c.email}` : ""}{campaign ? ` · ${campaign.name}` : ""}
                       </p>
                       <div className="flex items-center justify-between gap-2 mt-1.5">
                         <div className="flex items-center gap-1.5 min-w-0 text-xs">
