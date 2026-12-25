@@ -98,6 +98,15 @@ export const api = {
     bulkImport: (body: { campaign_id?: string | null; contacts: any[] }) =>
       apiFetch("/contacts/bulk", { method: "POST", json: body }),
     lookup: (q: string) => apiFetch(`/contacts/lookup?q=${encodeURIComponent(q)}`),
+    // One page of customers with the filters applied on the server
+    search: (params: Record<string, any>) => {
+      const qs = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+      });
+      return apiFetch(`/contacts/search?${qs.toString()}`);
+    },
+    summary: () => apiFetch("/contacts/summary"),
   },
 
   // Customer function / event dates

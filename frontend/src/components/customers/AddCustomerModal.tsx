@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { UserPlus, X, Loader2, Plus, Trash2, CalendarDays } from "lucide-react";
 import DuplicateMatchesPanel from "./DuplicateMatchesPanel";
@@ -42,7 +42,26 @@ export default function AddCustomerModal({ open, onClose, contacts, campaigns, d
   const updateFunction = (i: number, patch: Partial<{ event_name: string; event_date: string; notes: string }>) =>
     setFunctions(list => list.map((f, idx) => (idx === i ? { ...f, ...patch } : f)));
 
-  const duplicateMatches = useMemo(() => findDuplicateMatches(contacts, name, phone), [contacts, name, phone]);
+  // The duplicate check asks the server, because the full customer list is no longer loaded in the browser
+  const [duplicateMatches, setDuplicateMatches] = useState<any[]>([]);
+  useEffect(() => {
+    const term = name.trim();
+    const digits = phone.replace(/[^0-9]/g, "");
+    if (term.length < 3 && digits.length < 5) { setDuplicateMatches([]); return; }
+    const timer = setTimeout(() => {
+      Promise.all([
+        term.length >= 3 ? api.contacts.lookup(term) : Promise.resolve([]),
+        digits.length >= 5 ? api.contacts.lookup(digits) : Promise.resolve([]),
+      ])
+        .then(([byName, byPhone]: any[]) => {
+          const unique = new Map<string, any>();
+          [...byName, ...byPhone].forEach((c: any) => unique.set(c.id, c));
+          setDuplicateMatches(findDuplicateMatches([...unique.values()], name, phone));
+        })
+        .catch(() => setDuplicateMatches([]));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [name, phone]);
 
   if (!open) return null;
 

@@ -134,13 +134,18 @@ export default function ContactsPage() {
     fetchInitialData();
   }, []);
 
+  const [summary, setSummary] = useState<any>(null);
+  const [serverTotal, setServerTotal] = useState(0);
+  const [listLoading, setListLoading] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+
   const fetchInitialData = async () => {
     try {
-      const [contactsData, campaignsData] = await Promise.all([
-        api.contacts.list(),
+      const [summaryData, campaignsData] = await Promise.all([
+        api.contacts.summary(),
         api.campaigns.list()
       ]);
-      setContacts(contactsData);
+      setSummary(summaryData);
       setCampaigns(campaignsData);
     } catch (err) {
       console.error(err);
@@ -149,35 +154,20 @@ export default function ContactsPage() {
     }
   };
 
-  // Metrics Calculations
-  const stats = useMemo(() => {
-    let highCount = 0;
-    let highGrams = 0;
-    let lowCount = 0;
-    let lowGrams = 0;
-    let totalGrams = 0;
+  // Headline numbers come from the database summary (not from the rows on this page)
+  useEffect(() => {
+    if (refreshTick === 0) return;
+    api.contacts.summary().then(setSummary).catch(() => {});
+  }, [refreshTick]);
 
-    contacts.forEach((c) => {
-      const g = Number(c.gold_grams || 0);
-      totalGrams += g;
-      if (g >= 12.0) {
-        highCount++;
-        highGrams += g;
-      } else if (g >= 2.0 && g < 12.0) {
-        lowCount++;
-        lowGrams += g;
-      }
-    });
-
-    return {
-      total: contacts.length,
-      highCount,
-      highGrams: highGrams.toFixed(1),
-      lowCount,
-      lowGrams: lowGrams.toFixed(1),
-      totalGrams: totalGrams.toFixed(1)
-    };
-  }, [contacts]);
+  const stats = useMemo(() => ({
+    total: summary?.total ?? 0,
+    highCount: summary?.high_count ?? 0,
+    highGrams: (summary?.high_grams ?? 0).toFixed(1),
+    lowCount: summary?.low_count ?? 0,
+    lowGrams: (summary?.low_grams ?? 0).toFixed(1),
+    totalGrams: (summary?.total_grams ?? 0).toFixed(1),
+  }), [summary]);
 
   const openSaleModal = (c: any | null = null) => {
     setSaleContact(c);
@@ -185,7 +175,7 @@ export default function ContactsPage() {
   };
 
   const handleSaleSaved = (updated: any) => {
-    setContacts(prev => prev.map(c => c.id === updated.id ? updated : c));
+    setRefreshTick(n => n + 1);
     setViewContact((v: any) => v && v.id === updated.id ? updated : v);
     setHistoryRefresh(n => n + 1);
   };
@@ -209,7 +199,7 @@ export default function ContactsPage() {
       if (editCampaignId) payload.campaign_id = editCampaignId;
 
       const updated = await api.contacts.update(editContactId, payload);
-      setContacts(contacts.map(c => c.id === editContactId ? updated : c));
+      setRefreshTick(n => n + 1);
       setViewContact((v: any) => v && v.id === editContactId ? updated : v);
       setShowEditModal(false);
     } catch (err) {
@@ -221,7 +211,7 @@ export default function ContactsPage() {
     if (!confirm("Are you sure you want to delete this customer?")) return;
     try {
       await api.contacts.delete(contactId);
-      setContacts(contacts.filter(c => c.id !== contactId));
+      setRefreshTick(n => n + 1);
     } catch (err) {
       alert("Error deleting customer.");
     }
@@ -242,86 +232,59 @@ export default function ContactsPage() {
     setShowEditModal(true);
   };
 
-  // Distinct option lists for the smart filter dropdowns
-  const filterOptions = useMemo(() => {
-    const uniq = (vals: (string | null | undefined)[]) =>
-      Array.from(new Set(vals.filter((v): v is string => !!v && v.trim() !== "").map(v => v.trim())))
-        .sort((a, b) => a.localeCompare(b));
-    return {
-      sources: uniq(contacts.map(c => c.lead_source)),
-      areas: uniq(contacts.map(c => c.area)),
-      statuses: uniq(contacts.map(c => c.status)),
-    };
-  }, [contacts]);
+  // Distinct option lists for the smart filter dropdowns (from the database summary)
+  const filterOptions = useMemo<{ sources: string[]; areas: string[]; statuses: string[] }>(() => ({
+    sources: (summary?.sources ?? []) as string[],
+    areas: (summary?.areas ?? []) as string[],
+    statuses: (summary?.statuses ?? []) as string[],
+  }), [summary]);
 
-  const filteredContacts = useMemo(() => {
-    const { terms, min: queryMin, max: queryMax } = parseSmartQuery(search);
-    const campaignNames = new Map(campaigns.map(camp => [camp.id, (camp.name || "").toLowerCase()]));
-    const panelMin = minGrams !== "" ? parseFloat(minGrams) : null;
-    const panelMax = maxGrams !== "" ? parseFloat(maxGrams) : null;
-
-    const result = contacts.filter(c => {
-      const g = Number(c.gold_grams || 0);
-
-      if (tierFilter === "HIGH" && g < 12.0) return false;
-      if (tierFilter === "LOW" && (g < 2.0 || g >= 12.0)) return false;
-
-      if (sourceFilter && (c.lead_source || "").trim() !== sourceFilter) return false;
-      if (campaignFilter === "__NONE__" ? !!c.campaign_id : campaignFilter && c.campaign_id !== campaignFilter) return false;
-      if (areaFilter && (c.area || "").trim() !== areaFilter) return false;
-      if (statusFilter && (c.status || "").trim() !== statusFilter) return false;
-      if (activeFilter === "ACTIVE" && c.is_active === false) return false;
-      if (activeFilter === "INACTIVE" && c.is_active !== false) return false;
-
-      if (contactFilter === "HAS_PHONE" && !c.phone) return false;
-      if (contactFilter === "NO_PHONE" && c.phone) return false;
-      if (contactFilter === "HAS_EMAIL" && !c.email) return false;
-
-      if (panelMin !== null && !isNaN(panelMin) && g < panelMin) return false;
-      if (panelMax !== null && !isNaN(panelMax) && g > panelMax) return false;
-      if (queryMin !== null && g < queryMin) return false;
-      if (queryMax !== null && g > queryMax) return false;
-
-      // Every search term must match at least one field (AND across terms)
-      if (terms.length) {
-        const haystack = [
-          c.full_name, c.email, c.area, c.address, c.jewellery_item,
-          c.lead_source, c.status, c.job_title, campaignNames.get(c.campaign_id),
-        ].filter(Boolean).join(" ").toLowerCase();
-        const digits = (c.phone || "").replace(/[^0-9]/g, "");
-        const allMatch = terms.every(t => {
-          if (haystack.includes(t)) return true;
-          const tDigits = t.replace(/[^0-9]/g, "");
-          return tDigits.length >= 3 && digits.includes(tDigits);
+  // Ask the server for the current page whenever a filter, the sort or the page changes
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setListLoading(true);
+      try {
+        const res = await api.contacts.search({
+          q: search.trim(),
+          tier: tierFilter,
+          source: sourceFilter,
+          campaign: campaignFilter,
+          area: areaFilter,
+          status: statusFilter,
+          active: activeFilter,
+          contact: contactFilter,
+          min_grams: minGrams !== "" ? parseFloat(minGrams) : undefined,
+          max_grams: maxGrams !== "" ? parseFloat(maxGrams) : undefined,
+          sort: sortKey,
+          page,
+          page_size: PAGE_SIZE,
         });
-        if (!allMatch) return false;
+        if (cancelled) return;
+        if (res.items.length === 0 && page > 1 && res.total > 0) {
+          setPage(1);
+          return;
+        }
+        setContacts(res.items);
+        setServerTotal(res.total);
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (!cancelled) setListLoading(false);
       }
-
-      return true;
-    });
-
-    const byGrams = (c: any) => Number(c.gold_grams || 0);
-    result.sort((a, b) => {
-      switch (sortKey) {
-        case "NAME_DESC": return (b.full_name || "").localeCompare(a.full_name || "");
-        case "GRAMS_DESC": return byGrams(b) - byGrams(a);
-        case "GRAMS_ASC": return byGrams(a) - byGrams(b);
-        default: return (a.full_name || "").localeCompare(b.full_name || "");
-      }
-    });
-
-    return result;
-  }, [contacts, campaigns, search, tierFilter, sourceFilter, campaignFilter, areaFilter, statusFilter, activeFilter, contactFilter, minGrams, maxGrams, sortKey]);
+    }, 200);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [search, tierFilter, sourceFilter, campaignFilter, areaFilter, statusFilter, activeFilter, contactFilter, minGrams, maxGrams, sortKey, page, refreshTick]);
 
   // Back to page 1 whenever the filter set changes
   useEffect(() => {
     setPage(1);
   }, [search, tierFilter, sourceFilter, campaignFilter, areaFilter, statusFilter, activeFilter, contactFilter, minGrams, maxGrams, sortKey]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredContacts.length / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(serverTotal / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const pageStart = (currentPage - 1) * PAGE_SIZE;
-  const pagedContacts = filteredContacts.slice(pageStart, pageStart + PAGE_SIZE);
+  const pagedContacts = contacts;
 
   // Compact page list: 1 … 4 5 6 … 12
   const pageNumbers = useMemo(() => {
@@ -677,7 +640,7 @@ export default function ContactsPage() {
             <Loader2 className="h-6 w-6 animate-spin text-amber-500 mx-auto mb-2" />
             Loading customer directory...
           </div>
-        ) : filteredContacts.length === 0 ? (
+        ) : contacts.length === 0 ? (
           <div className="py-12 text-center text-slate-500 font-bold">
             No customers found matching current filters.
           </div>
@@ -817,13 +780,13 @@ export default function ContactsPage() {
         )}
 
         {/* Pagination */}
-        {!loading && filteredContacts.length > 0 && (
+        {!loading && serverTotal > 0 && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-3 border-t border-slate-800">
             <p className="text-xs text-slate-400 font-medium">
               Showing <span className="font-black text-slate-100">{pageStart + 1}–{pageStart + pagedContacts.length}</span> of{" "}
-              <span className="font-black text-slate-100">{filteredContacts.length}</span> customers
-              {filteredContacts.length !== contacts.length && (
-                <span className="text-slate-500"> (filtered from {contacts.length})</span>
+              <span className="font-black text-slate-100">{serverTotal}</span> customers
+              {serverTotal !== (summary?.total ?? 0) && (
+                <span className="text-slate-500"> (filtered from {summary?.total ?? 0})</span>
               )}
             </p>
             {totalPages > 1 && (
