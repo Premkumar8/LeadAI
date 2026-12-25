@@ -138,16 +138,32 @@ export default function ImportCustomersModal({ open, onClose, contacts, campaign
     }
   };
 
+  // Which phones and names already exist in the database (checked on the server, in batches)
+  const [existing, setExisting] = useState<{ phones: Record<string, any>; names: Record<string, any> }>({ phones: {}, names: {} });
+  useEffect(() => {
+    if (!open || rawRows.length === 0) { setExisting({ phones: {}, names: {} }); return; }
+    let cancelled = false;
+    const phoneKeys = Array.from(new Set(rawRows.map(r => phoneKey(r.phone)).filter(k => k.length >= 10)));
+    const names = Array.from(new Set(rawRows.map(r => (r.full_name || "").trim()).filter(Boolean)));
+    const batches: { phones: string[]; names: string[] }[] = [];
+    for (let i = 0; i < Math.max(phoneKeys.length, names.length); i += 2000) {
+      batches.push({ phones: phoneKeys.slice(i, i + 2000), names: names.slice(i, i + 2000) });
+    }
+    (async () => {
+      const acc = { phones: {} as Record<string, any>, names: {} as Record<string, any> };
+      for (const b of batches) {
+        const res = await api.contacts.check(b);
+        Object.assign(acc.phones, res.phones);
+        Object.assign(acc.names, res.names);
+      }
+      if (!cancelled) setExisting(acc);
+    })().catch(() => { if (!cancelled) setExisting({ phones: {}, names: {} }); });
+    return () => { cancelled = true; };
+  }, [open, rawRows]);
+
   // Classify every row against existing customers and earlier rows in the file
   const preview: PreviewRow[] = useMemo(() => {
-    const byPhone = new Map<string, any>();
-    const byName = new Map<string, any>();
-    contacts.forEach(c => {
-      const k = phoneKey(c.phone);
-      if (k.length >= 10) byPhone.set(k, c);
-      byName.set(normName(c.full_name), c);
-    });
-    const campName = (id: string) => campaigns.find(x => x.id === id)?.name || "no campaign";
+    const campName = (id: string | null) => campaigns.find(x => x.id === id)?.name || "no campaign";
     const seen = new Map<string, number>();
 
     return rawRows.map((r, i) => {
@@ -155,22 +171,22 @@ export default function ImportCustomersModal({ open, onClose, contacts, campaign
       if (!r.full_name) return { ...r, rowNo, status: "skip" as const, note: "Missing name" };
       const k = phoneKey(r.phone);
       if (k.length >= 10) {
-        const existing = byPhone.get(k);
-        if (existing) {
-          const purchased = Number(existing.gold_grams || 0) > 0 ? `, purchased ${Number(existing.gold_grams).toFixed(1)}g` : "";
-          return { ...r, rowNo, status: "skip" as const, note: `Phone exists: ${existing.full_name} (${campName(existing.campaign_id)}, ${existing.status || "Waiting"}${purchased})` };
+        const existingRow = existing.phones[k];
+        if (existingRow) {
+          const purchased = Number(existingRow.gold_grams || 0) > 0 ? `, purchased ${Number(existingRow.gold_grams).toFixed(1)}g` : "";
+          return { ...r, rowNo, status: "skip" as const, note: `Phone exists: ${existingRow.full_name} (${campName(existingRow.campaign_id)}, ${existingRow.status || "Waiting"}${purchased}) — will merge` };
         }
         if (seen.has(k)) return { ...r, rowNo, status: "skip" as const, note: `Duplicate of row ${seen.get(k)}` };
         seen.set(k, rowNo);
       }
-      const sameName = byName.get(normName(r.full_name));
+      const sameName = existing.names[(r.full_name || "").trim().toLowerCase()];
       if (sameName) {
         return { ...r, rowNo, status: "warn" as const, note: `Same name exists (${sameName.phone || "no phone"}, ${campName(sameName.campaign_id)}) — will still import` };
       }
       if (!r.phone) return { ...r, rowNo, status: "warn" as const, note: "No phone number" };
       return { ...r, rowNo, status: "ready" as const, note: "New customer" };
     });
-  }, [rawRows, contacts, campaigns]);
+  }, [rawRows, existing, campaigns]);
 
   const counts = useMemo(() => ({
     ready: preview.filter(r => r.status === "ready").length,

@@ -244,6 +244,14 @@ def _apply_search_filters(query, db: Session, params: dict):
     if params.get("max_grams") is not None:
         query = query.filter(Contact.gold_grams <= params["max_grams"])
 
+    if params.get("fields") == "namephone":
+        # Telecalling search: name or phone only
+        for term in terms:
+            pattern = f"%{term}%"
+            clauses = [Contact.full_name.ilike(pattern), Contact.phone.ilike(pattern)]
+            query = query.filter(or_(*clauses))
+        return query
+
     for term in terms:
         pattern = f"%{term}%"
         clauses = [
@@ -271,6 +279,9 @@ def search_contacts(
     min_grams: Optional[float] = None,
     max_grams: Optional[float] = None,
     sort: str = "NAME_ASC",
+    status_group: str = "ALL",
+    fields: str = "all",
+    find_id: Optional[UUID] = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(15, ge=1, le=100),
     db: Session = Depends(get_db),
@@ -299,6 +310,7 @@ def search_contacts(
         "terms": terms, "tier": tier, "source": source, "campaign": campaign, "area": area,
         "status": status, "active": active, "contact": contact,
         "min_grams": max(mins) if mins else None, "max_grams": min(maxs) if maxs else None,
+        "fields": fields,
     }
 
     query = db.query(Contact)
@@ -306,8 +318,24 @@ def search_contacts(
         # Campaign name is searchable too, as on the old list
         query = query.outerjoin(Campaign, Campaign.id == Contact.campaign_id)
     query = _apply_search_filters(query, db, params)
+    if status_group == "CONTACTED":
+        query = query.filter(Contact.status.in_(["Contacted", "Completed"]))
+    elif status_group == "NOT_CONTACTED":
+        query = query.filter(or_(Contact.status == "Waiting", Contact.status.is_(None), Contact.status == ""))
 
     total = query.with_entities(func.count(Contact.id)).order_by(None).scalar() or 0
+
+    # Position of one customer in this list (used to jump to its page after a status change)
+    position = None
+    if find_id is not None and sort in ("NAME_ASC", "NAME_DESC"):
+        target = db.query(Contact).filter(Contact.id == find_id).first()
+        if target and query.filter(Contact.id == find_id).first():
+            tl = func.lower(target.full_name or "")
+            before = query.filter(or_(
+                func.lower(Contact.full_name) < tl,
+                and_(func.lower(Contact.full_name) == tl, Contact.id < target.id),
+            )).with_entities(func.count(Contact.id)).order_by(None).scalar() or 0
+            position = (total - before - 1) if sort == "NAME_DESC" else before
 
     if sort == "NAME_DESC":
         order = [func.lower(Contact.full_name).desc()]
@@ -325,11 +353,12 @@ def search_contacts(
         "total": total,
         "page": page,
         "page_size": page_size,
+        "position": position,
     }
 
 
 @router.get("/summary")
-def contacts_summary(db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+def contacts_summary(campaign: Optional[UUID] = None, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
     """Headline numbers and filter dropdown options, computed in the database."""
     high = func.sum(case((Contact.gold_grams >= 12.0, 1), else_=0))
     low = func.sum(case((and_(Contact.gold_grams >= 2.0, Contact.gold_grams < 12.0), 1), else_=0))
@@ -342,7 +371,7 @@ def contacts_summary(db: Session = Depends(get_db), current_user = Depends(get_c
     def distinct(col):
         return [v.strip() for (v,) in db.query(func.distinct(func.trim(col))).filter(col.isnot(None), func.trim(col) != "").order_by(func.trim(col)).all()]
 
-    return {
+    out = {
         "total": row[0] or 0,
         "high_count": int(row[1] or 0),
         "high_grams": round(float(row[3] or 0), 1),
@@ -353,6 +382,41 @@ def contacts_summary(db: Session = Depends(get_db), current_user = Depends(get_c
         "areas": distinct(Contact.area),
         "statuses": distinct(Contact.status),
     }
+    if campaign:
+        c_total, c_waiting, c_contacted, c_completed = db.query(
+            func.count(Contact.id),
+            func.sum(case((or_(Contact.status == "Waiting", Contact.status.is_(None), Contact.status == ""), 1), else_=0)),
+            func.sum(case((Contact.status == "Contacted", 1), else_=0)),
+            func.sum(case((Contact.status == "Completed", 1), else_=0)),
+        ).filter(Contact.campaign_id == campaign).one()
+        out["campaign"] = {
+            "total": c_total or 0,
+            "waiting": int(c_waiting or 0),
+            "contacted": int(c_contacted or 0),
+            "completed": int(c_completed or 0),
+        }
+    return out
+
+
+@router.post("/check")
+def check_existing(payload: dict, db: Session = Depends(get_db), current_user = Depends(get_current_user)):
+    """For the import preview: which phones and names already exist (one query per list)."""
+    phones = [str(x) for x in (payload.get("phones") or [])][:5000]
+    names = [str(x).strip().lower() for x in (payload.get("names") or []) if str(x).strip()][:5000]
+    by_phone: dict = {}
+    if phones:
+        keys = {_phone_key(p) for p in phones} - {""}
+        key_expr = func.right(func.regexp_replace(Contact.phone, "[^0-9]", "", "g"), 10)
+        for c, key in db.query(Contact, key_expr).filter(key_expr.in_(keys)).all():
+            if key and key not in by_phone:
+                by_phone[key] = {"full_name": c.full_name, "status": c.status, "campaign_id": str(c.campaign_id) if c.campaign_id else None, "gold_grams": c.gold_grams or 0}
+    by_name: dict = {}
+    if names:
+        for c in db.query(Contact).filter(func.lower(Contact.full_name).in_(set(names))).all():
+            k = (c.full_name or "").strip().lower()
+            if k not in by_name:
+                by_name[k] = {"phone": c.phone, "campaign_id": str(c.campaign_id) if c.campaign_id else None}
+    return {"phones": by_phone, "names": by_name}
 
 
 @router.get("/{id}", response_model=ContactResponse)

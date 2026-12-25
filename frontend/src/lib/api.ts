@@ -92,6 +92,7 @@ export const api = {
   // Contacts
   contacts: {
     list: () => apiFetch("/contacts/"),
+    get: (id: string) => apiFetch(`/contacts/${id}`),
     create: (body: any) => apiFetch("/contacts/", { method: "POST", json: body }),
     update: (id: string, body: any) => apiFetch(`/contacts/${id}`, { method: "PUT", json: body }),
     delete: (id: string) => apiFetch(`/contacts/${id}`, { method: "DELETE" }),
@@ -106,7 +107,8 @@ export const api = {
       });
       return apiFetch(`/contacts/search?${qs.toString()}`);
     },
-    summary: () => apiFetch("/contacts/summary"),
+    summary: (campaignId?: string) => apiFetch(`/contacts/summary${campaignId ? `?campaign=${campaignId}` : ""}`),
+    check: (body: { phones: string[]; names: string[] }) => apiFetch("/contacts/check", { method: "POST", json: body }),
   },
 
   // Customer function / event dates

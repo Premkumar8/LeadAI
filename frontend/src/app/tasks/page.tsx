@@ -3,12 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { CheckSquare, Square, CheckSquare2, Loader2, Calendar, Plus, Edit, Trash2, X, Megaphone, User } from "lucide-react";
+import CustomerPicker from "@/components/shared/CustomerPicker";
 
 export default function TasksPage() {
   const [tasks, setTasks] = useState<any[]>([]);
   const [leads, setLeads] = useState<any[]>([]);
   const [campaigns, setCampaigns] = useState<any[]>([]);
-  const [contacts, setContacts] = useState<any[]>([]);
+  // Names of only the customers linked to tasks (the full customer list is not loaded)
+  const [contactNames, setContactNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
@@ -36,16 +38,17 @@ export default function TasksPage() {
 
   const fetchInitialData = async () => {
     try {
-      const [tasksData, leadsData, campaignsData, contactsData] = await Promise.all([
+      const [tasksData, leadsData, campaignsData] = await Promise.all([
         api.tasks.list(),
         api.leads.list(),
         api.campaigns.list(),
-        api.contacts.list()
       ]);
       setTasks(tasksData);
       setLeads(leadsData);
       setCampaigns(campaignsData);
-      setContacts(contactsData);
+      const linkedIds = Array.from(new Set(tasksData.map((t: any) => t.contact_id).filter(Boolean))) as string[];
+      const found = await Promise.all(linkedIds.map(id => api.contacts.get(id).then((c: any) => [id, c.full_name] as const).catch(() => null)));
+      setContactNames(Object.fromEntries(found.filter(Boolean) as [string, string][]));
     } catch (err) {
       console.error(err);
     } finally {
@@ -151,10 +154,7 @@ export default function TasksPage() {
     return found ? found.name : "";
   };
 
-  const getContactName = (cId: string) => {
-    const found = contacts.find(c => c.id === cId);
-    return found ? found.full_name : "";
-  };
+  const getContactName = (cId: string) => contactNames[cId] || "";
 
   const pendingTasks = tasks.filter(t => t.status === "Pending");
   const completedTasks = tasks.filter(t => t.status === "Completed");
@@ -387,16 +387,11 @@ export default function TasksPage() {
 
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Link Customer (Optional)</label>
-                <select 
-                  value={contactId} 
-                  onChange={(e) => setContactId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2.5 text-xs text-slate-250 outline-none text-slate-200"
-                >
-                  <option value="">No linked customer...</option>
-                  {contacts.map(c => (
-                    <option key={c.id} value={c.id}>{c.full_name}</option>
-                  ))}
-                </select>
+                <CustomerPicker
+                  value={contactId}
+                  label={contactNames[contactId] || ""}
+                  onChange={(id, name) => { setContactId(id); if (id) setContactNames(m => ({ ...m, [id]: name })); }}
+                />
               </div>
 
               <div className="flex gap-3 pt-2">
@@ -465,16 +460,11 @@ export default function TasksPage() {
 
               <div>
                 <label className="block text-xs text-slate-400 mb-1">Link Customer</label>
-                <select 
-                  value={editContactId} 
-                  onChange={(e) => setEditContactId(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-xl px-3 py-2.5 text-xs text-slate-250 outline-none text-slate-200"
-                >
-                  <option value="">No linked customer...</option>
-                  {contacts.map(c => (
-                    <option key={c.id} value={c.id}>{c.full_name}</option>
-                  ))}
-                </select>
+                <CustomerPicker
+                  value={editContactId}
+                  label={contactNames[editContactId] || ""}
+                  onChange={(id, name) => { setEditContactId(id); if (id) setContactNames(m => ({ ...m, [id]: name })); }}
+                />
               </div>
 
               <div>

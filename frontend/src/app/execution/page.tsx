@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Play, PhoneCall, CheckCircle2, Clock, Filter, Loader2, Search, MessageCircle, UserPlus, FileSpreadsheet } from "lucide-react";
 import { api } from "@/lib/api";
 import AddCustomerModal from "@/components/customers/AddCustomerModal";
@@ -33,7 +33,6 @@ const getAvatarColor = (name: string) => {
 
 export default function CampaignExecutionPage() {
   const [campaigns, setCampaigns] = useState<any[]>([]);
-  const [contacts, setContacts] = useState<any[]>([]);
   const [selectedCampaignId, setSelectedCampaignId] = useState<string>("");
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -51,7 +50,14 @@ export default function CampaignExecutionPage() {
   const [showImportModal, setShowImportModal] = useState(false);
 
   // Last action on a row: "cell" flashes the remark/feedback cell, "row" flashes the whole row and moves to it.
-  const [highlight, setHighlight] = useState<{ id: string; kind: "cell" | "row" } | null>(null);
+  const [highlight, setHighlight] = useState<{ id: string; kind: "cell" | "row"; located?: boolean } | null>(null);
+  // Only the current page is loaded; remember rows already seen so the bulk sender can read their phone numbers
+  const seenRows = useRef(new Map<string, any>());
+  const [contacts, setContacts] = useState<any[]>([]);
+  const [serverTotal, setServerTotal] = useState(0);
+  const [listLoading, setListLoading] = useState(false);
+  const [campaignStats, setCampaignStats] = useState<any>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
     if (!highlight) return;
@@ -70,13 +76,8 @@ export default function CampaignExecutionPage() {
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [camps, conts] = await Promise.all([
-        api.campaigns.list(),
-        api.contacts.list()
-      ]);
+      const camps = await api.campaigns.list();
       setCampaigns(camps);
-      setContacts(conts);
-      
       if (camps.length > 0 && !selectedCampaignId) {
         setSelectedCampaignId(camps[0].id);
       }
@@ -87,35 +88,74 @@ export default function CampaignExecutionPage() {
     }
   };
 
-  const campaignContacts = contacts.filter(c => c.campaign_id === selectedCampaignId);
-  let activeContacts = campaignContacts.filter(c => 
-    (c.full_name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
-     c.phone?.includes(searchQuery))
-  );
+  const statusGroup = activeTab === "Contacted" ? "CONTACTED" : "NOT_CONTACTED";
+  const totalPages = Math.max(1, Math.ceil(serverTotal / itemsPerPage));
+  const paginatedContacts = contacts;
 
-  if (activeTab === "Contacted") {
-    activeContacts = activeContacts.filter(c => c.status === "Contacted" || c.status === "Completed");
-  } else if (activeTab === "Not Contacted") {
-    activeContacts = activeContacts.filter(c => c.status === "Waiting" || !c.status);
-  }
-
-  const totalPages = Math.ceil(activeContacts.length / itemsPerPage);
-  const paginatedContacts = activeContacts.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-
-  // After a status change the row can move tabs or pages: go to its page, then scroll to it.
+  // Campaign counts (Waiting / Contacted / Completed) from the database
   useEffect(() => {
-    if (!highlight || highlight.kind !== "row") return;
-    const index = activeContacts.findIndex(c => c.id === highlight.id);
-    if (index === -1) return;
-    const page = Math.floor(index / itemsPerPage) + 1;
-    if (page !== currentPage) {
-      setCurrentPage(page);
+    if (!selectedCampaignId) { setCampaignStats(null); return; }
+    api.contacts.summary(selectedCampaignId).then((s: any) => setCampaignStats(s.campaign)).catch(() => {});
+  }, [selectedCampaignId, refreshTick]);
+
+  // Load only the current page of this campaign's customers
+  useEffect(() => {
+    if (!selectedCampaignId) { setContacts([]); setServerTotal(0); return; }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setListLoading(true);
+      try {
+        const res = await api.contacts.search({
+          campaign: selectedCampaignId,
+          q: searchQuery.trim(),
+          fields: "namephone",
+          status_group: statusGroup,
+          sort: "NAME_ASC",
+          page: currentPage,
+          page_size: itemsPerPage,
+        });
+        if (cancelled) return;
+        res.items.forEach((c: any) => seenRows.current.set(c.id, c));
+        setContacts(res.items);
+        setServerTotal(res.total);
+      } catch (err) {
+        console.error("Failed to load leads", err);
+      } finally {
+        if (!cancelled) setListLoading(false);
+      }
+    }, 200);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [selectedCampaignId, searchQuery, statusGroup, currentPage, refreshTick]);
+
+  // Changing the campaign, the search or the tab starts again from page 1
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedCampaignId, searchQuery, activeTab]);
+
+  // After a status change the row can move tabs or pages: find its page on the server, go there, then scroll to it.
+  useEffect(() => {
+    if (!highlight) return;
+    if (highlight.kind === "row" && !highlight.located) {
+      api.contacts.search({
+        campaign: selectedCampaignId,
+        q: searchQuery.trim(),
+        fields: "namephone",
+        status_group: statusGroup,
+        sort: "NAME_ASC",
+        find_id: highlight.id,
+        page: 1,
+        page_size: itemsPerPage,
+      }).then((res: any) => {
+        if (res.position === null || res.position === undefined) { setHighlight(null); return; }
+        setCurrentPage(Math.floor(res.position / itemsPerPage) + 1);
+        setHighlight({ ...highlight, located: true });
+      }).catch(() => setHighlight(null));
       return;
     }
     requestAnimationFrame(() => {
       document.getElementById(`telecall-row-${highlight.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
-  }, [highlight, activeContacts, currentPage]);
+  }, [highlight, contacts]);
   const toggleSelection = (id: string) => {
     const newSet = new Set(selectedContacts);
     if (newSet.has(id)) newSet.delete(id);
@@ -134,10 +174,11 @@ export default function CampaignExecutionPage() {
   };
 
 
-  const waitingCount = campaignContacts.filter(c => c.status === "Waiting").length;
-  const contactedCount = campaignContacts.filter(c => c.status === "Contacted").length;
-  const completedCount = campaignContacts.filter(c => c.status === "Completed").length;
-  const completionPercentage = campaignContacts.length > 0 ? Math.round((completedCount / campaignContacts.length) * 100) : 0;
+  const campaignTotal = campaignStats?.total ?? 0;
+  const waitingCount = campaignStats?.waiting ?? 0;
+  const contactedCount = campaignStats?.contacted ?? 0;
+  const completedCount = campaignStats?.completed ?? 0;
+  const completionPercentage = campaignTotal > 0 ? Math.round((completedCount / campaignTotal) * 100) : 0;
 
   const updateStatus = async (contactId: string, newStatus: string) => {
     try {
@@ -145,7 +186,8 @@ export default function CampaignExecutionPage() {
       setContacts(prev => prev.map(c => c.id === contactId ? { ...c, status: newStatus } : c));
       // Move to the tab the row now belongs to, then flash and scroll to it.
       setActiveTab(newStatus === "Waiting" ? "Not Contacted" : "Contacted");
-      setHighlight({ id: contactId, kind: "row" });
+      setRefreshTick(n => n + 1);
+      setHighlight({ id: contactId, kind: "row", located: false });
     } catch (error) {
       console.error("Failed to update status", error);
       alert("Failed to update status. Please try again.");
@@ -228,7 +270,7 @@ export default function CampaignExecutionPage() {
         contacts={contacts}
         campaigns={campaigns}
         defaultCampaignId={selectedCampaignId}
-        onCreated={(c) => setContacts(prev => [c, ...prev])}
+        onCreated={() => setRefreshTick(n => n + 1)}
       />
       <ImportCustomersModal
         open={showImportModal}
@@ -236,7 +278,7 @@ export default function CampaignExecutionPage() {
         contacts={contacts}
         campaigns={campaigns}
         defaultCampaignId={selectedCampaignId}
-        onImported={(created) => setContacts(prev => [...created, ...prev])}
+        onImported={() => setRefreshTick(n => n + 1)}
       />
 
       {loading ? (
@@ -276,7 +318,7 @@ export default function CampaignExecutionPage() {
                       style={{ width: `${completionPercentage}%` }}
                     />
                   </div>
-                  <p className="text-slate-500 text-[10px] uppercase font-bold mt-3">{campaignContacts.length} Total Leads</p>
+                  <p className="text-slate-500 text-[10px] uppercase font-bold mt-3">{campaignTotal} Total Leads</p>
                 </div>
               </div>
 
@@ -304,7 +346,7 @@ export default function CampaignExecutionPage() {
                   </div>
                 </div>
                 <div className="text-sm text-slate-400 font-medium">
-                  Showing {activeContacts.length} leads
+                  Showing {serverTotal} leads
                 </div>
               </div>
 
@@ -327,7 +369,7 @@ export default function CampaignExecutionPage() {
 
               {/* Execution List Table */}
               <div className="bg-slate-900/40 backdrop-blur-md border border-slate-800 rounded-2xl shadow-xl animate-fade-in relative overflow-hidden" style={{ animationDelay: '0.2s' }}>
-                {activeContacts.length === 0 ? (
+                {serverTotal === 0 && !listLoading ? (
                   <div className="p-16 text-center text-slate-500 flex flex-col items-center">
                     <Filter size={48} className="opacity-20 mb-4" />
                     <p className="text-lg font-medium text-slate-400">No leads found.</p>
@@ -490,7 +532,7 @@ export default function CampaignExecutionPage() {
                 {totalPages > 1 && (
                   <div className="flex justify-between items-center px-6 py-4 border-t border-slate-800/50 bg-slate-950/30">
                     <div className="text-xs font-semibold text-slate-500">
-                      Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, activeContacts.length)} of {activeContacts.length}
+                      Showing {(currentPage - 1) * itemsPerPage + 1} to {Math.min(currentPage * itemsPerPage, serverTotal)} of {serverTotal}
                     </div>
                     <div className="flex gap-2">
                       <button 
@@ -551,7 +593,7 @@ export default function CampaignExecutionPage() {
                   <button
                     onClick={() => {
                       const contactId = Array.from(selectedContacts)[bulkIndex];
-                      const contact = contacts.find(c => c.id === contactId);
+                      const contact = seenRows.current.get(contactId);
                       if (contact && contact.phone) {
                         const msg = bulkMessage.replace('{name}', contact.full_name || "");
                         window.open(`https://wa.me/${contact.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(msg)}`, '_blank');
