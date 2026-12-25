@@ -69,7 +69,8 @@ def create_contact(contact_in: ContactCreate, db: Session = Depends(get_db), cur
             db.refresh(default_company)
         contact_in.company_id = default_company.id
 
-    contact = Contact(**contact_in.model_dump())
+    # customer_tier is derived from gold_grams on the model (read-only), so it is never stored.
+    contact = Contact(**contact_in.model_dump(exclude={"customer_tier"}))
     db.add(contact)
     db.commit()
     db.refresh(contact)
