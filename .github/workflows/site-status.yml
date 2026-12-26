@@ -18,12 +18,9 @@ jobs:
           for url in \
             "https://lead-ai-frontend-premkumarsuresh-7981s-projects.vercel.app/" \
             "https://lead-ai-premkumarsuresh-7981s-projects.vercel.app/"; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 20 \
+            code=$(curl -s -L -o /dev/null -w "%{http_code}" --max-time 20 \
               -H "x-vercel-protection-bypass: $BYPASS" "$url" || echo 000)
-            echo "$url -> $code"
-            case "$code" in
-              2*|3*|404) ;;
-              *) status=1 ;;
-            esac
+            echo "$url -> $code (after following redirects)"
+            if [ "$code" != "200" ]; then status=1; fi
           done
           exit $status
